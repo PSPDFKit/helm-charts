@@ -820,6 +820,47 @@
     "deploymentExtraSelectorLabels": {
       "type": "object"
     },
+    "documentAuthoring": {
+      "type": "object",
+      "properties": {
+        "collabMaxMemoryBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "jobs": {
+          "type": "object",
+          "properties": {
+            "maxMemoryBytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "poolSize": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "queueLimit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "maxStateBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "writeIntervalMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "documentConversion": {
       "type": "object",
       "properties": {
