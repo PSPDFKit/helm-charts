@@ -731,6 +731,45 @@ clustering:
       min: 4370  # @schema minimum: 4370; maximum: 4370
       max: 4379  # @schema minimum: 4379; maximum: 4379
 
+# -- (object) Editable DOCX and XLSX documents using Nutrient Document Authoring.
+# When enabled, Document Engine runs Document Authoring's Node processes in its container: one collaboration process and a pool of job workers.
+# Size the container's memory for them: `collabMaxMemoryBytes` plus `jobs.poolSize` times `jobs.maxMemoryBytes`, on top of what Document Engine needs.
+# With more than one replica, turn on `clustering` or route requests by the document ID in the path.
+# @section -- 11. Document Authoring
+# @notationType -- none
+documentAuthoring:
+  # -- `DOCUMENT_AUTHORING_ENABLED`, turn on editable documents and start the Node processes
+  # @section -- 11. Document Authoring
+  enabled: false
+  # -- `DOCUMENT_AUTHORING_WRITE_INTERVAL`, milliseconds between database commits of a document's edits.
+  # With `0`, every edit is committed before it is acknowledged, so no acknowledged edit is lost.
+  # Above `0`, edits are committed once per interval, and uncommitted edits can be lost if Document Engine stops or crashes.
+  # @section -- 11. Document Authoring
+  writeIntervalMs: 0  # @schema type: integer; minimum: 0
+  # -- `DOCUMENT_AUTHORING_MAX_STATE_BYTES`, the largest size in bytes of one layer of an editable document.
+  # Keep this at most a fiftieth of `collabMaxMemoryBytes`.
+  # @section -- 11. Document Authoring
+  maxStateBytes: 20971520  # @schema type: integer; minimum: 1
+  # -- `DOCUMENT_AUTHORING_COLLAB_MAX_MEMORY_BYTES`, resident memory in bytes above which the collaboration process restarts
+  # @section -- 11. Document Authoring
+  collabMaxMemoryBytes: 1073741824  # @schema type: integer; minimum: 1
+  # -- (object) Job workers, which import and export documents
+  # @section -- 11. Document Authoring
+  # @notationType -- none
+  jobs:
+    # -- `DOCUMENT_AUTHORING_JOBS_POOL_SIZE`, number of job workers, each using one CPU core
+    # @section -- 11. Document Authoring
+    poolSize: 1  # @schema type: integer; minimum: 1
+    # -- `DOCUMENT_AUTHORING_JOBS_QUEUE_LIMIT`, imports and exports that can wait for a job worker before new ones are refused
+    # @section -- 11. Document Authoring
+    queueLimit: 128  # @schema type: integer; minimum: 0
+    # -- `DOCUMENT_AUTHORING_JOB_TIMEOUT`, milliseconds an import or export can take, including time waiting for a job worker
+    # @section -- 11. Document Authoring
+    timeoutMs: 60000  # @schema type: integer; minimum: 1
+    # -- `DOCUMENT_AUTHORING_JOBS_MAX_MEMORY_BYTES`, resident memory in bytes above which a job worker restarts and its job fails
+    # @section -- 11. Document Authoring
+    maxMemoryBytes: 2147483648  # @schema type: integer; minimum: 1
+
 # -- (object) Document Engine Dashboard settings
 # @section -- A. Dashboard
 # @notationType -- none
