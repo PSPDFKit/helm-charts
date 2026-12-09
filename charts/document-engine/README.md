@@ -1,6 +1,6 @@
 # Document Engine Helm chart
 
-![Version: 8.11.0](https://img.shields.io/badge/Version-8.11.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.21.0](https://img.shields.io/badge/AppVersion-1.21.0-informational?style=flat-square)
+![Version: 8.12.0](https://img.shields.io/badge/Version-8.12.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.21.0](https://img.shields.io/badge/AppVersion-1.21.0-informational?style=flat-square)
 
 Document Engine is a backend software for processing documents and powering automation workflows.
 
@@ -630,80 +630,80 @@ Note:
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`extraEnvFrom`](./values.yaml#L1010) | Extra environment variables from resources | `[]` |
-| [`extraEnvs`](./values.yaml#L1007) | Extra environment variables | `[]` |
-| [`extraVolumeMounts`](./values.yaml#L1016) | Additional volume mounts for Document Engine container | `[]` |
-| [`extraVolumes`](./values.yaml#L1013) | Additional volumes | `[]` |
-| [`image`](./values.yaml#L967) | Image settings | [...](./values.yaml#L967) |
-| [`imagePullSecrets`](./values.yaml#L974) | Pull secrets | `[]` |
-| [`initContainers`](./values.yaml#L1022) | Init containers | `[]` |
-| [`podSecurityContext`](./values.yaml#L993) | Pod security context | `{"fsGroup":999}` |
-| [`securityContext`](./values.yaml#L997) | Security context | `{}` |
-| [`serviceAccount`](./values.yaml#L986) | ServiceAccount | [...](./values.yaml#L986) |
-| [`sidecars`](./values.yaml#L1019) | Additional containers | `[]` |
+| [`extraEnvFrom`](./values.yaml#L1011) | Extra environment variables from resources | `[]` |
+| [`extraEnvs`](./values.yaml#L1008) | Extra environment variables | `[]` |
+| [`extraVolumeMounts`](./values.yaml#L1017) | Additional volume mounts for Document Engine container | `[]` |
+| [`extraVolumes`](./values.yaml#L1014) | Additional volumes | `[]` |
+| [`image`](./values.yaml#L967) | Image settings. If `image.tag` is empty, the chart uses the `nutrient.io/image-tag` annotation in `Chart.yaml`, else the chart `appVersion`. `helm show chart` shows both. | [...](./values.yaml#L967) |
+| [`imagePullSecrets`](./values.yaml#L975) | Pull secrets | `[]` |
+| [`initContainers`](./values.yaml#L1023) | Init containers | `[]` |
+| [`podSecurityContext`](./values.yaml#L994) | Pod security context | `{"fsGroup":999}` |
+| [`securityContext`](./values.yaml#L998) | Security context | `{}` |
+| [`serviceAccount`](./values.yaml#L987) | ServiceAccount | [...](./values.yaml#L987) |
+| [`sidecars`](./values.yaml#L1020) | Additional containers | `[]` |
 
 ### Metadata
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`deploymentAnnotations`](./values.yaml#L1032) | Workload annotations (`Deployment`/`StatefulSet`) | `{}` |
-| [`deploymentExtraSelectorLabels`](./values.yaml#L1037) | Additional selector labels for the workload (`Deployment`/`StatefulSet`) **Note:** Kubernetes selectors are immutable. Changing this value after first install may require recreating the workload. | `{}` |
-| [`fullnameOverride`](./values.yaml#L981) | Release full name override | `""` |
-| [`nameOverride`](./values.yaml#L978) | Release name override | `""` |
-| [`podAnnotations`](./values.yaml#L1029) | Pod annotations | `{}` |
-| [`podLabels`](./values.yaml#L1026) | Pod labels | `{}` |
+| [`deploymentAnnotations`](./values.yaml#L1033) | Workload annotations (`Deployment`/`StatefulSet`) | `{}` |
+| [`deploymentExtraSelectorLabels`](./values.yaml#L1038) | Additional selector labels for the workload (`Deployment`/`StatefulSet`) **Note:** Kubernetes selectors are immutable. Changing this value after first install may require recreating the workload. | `{}` |
+| [`fullnameOverride`](./values.yaml#L982) | Release full name override | `""` |
+| [`nameOverride`](./values.yaml#L979) | Release name override | `""` |
+| [`podAnnotations`](./values.yaml#L1030) | Pod annotations | `{}` |
+| [`podLabels`](./values.yaml#L1027) | Pod labels | `{}` |
 
 ### Networking
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`envoySidecar`](./values.yaml#L1206) | Envoy sidecar for consistent hashing by document ID | [...](./values.yaml#L1206) |
-| [`envoySidecar.adminPort`](./values.yaml#L1222) | Admin port for Envoy | `9901` |
-| [`envoySidecar.enabled`](./values.yaml#L1209) | Enable Envoy sidecar for consistent hashing | `false` |
-| [`envoySidecar.healthCheck`](./values.yaml#L1226) | Health check configuration for upstream cluster | [...](./values.yaml#L1226) |
-| [`envoySidecar.healthCheck.healthyThreshold`](./values.yaml#L1238) | Healthy threshold | `2` |
-| [`envoySidecar.healthCheck.interval`](./values.yaml#L1232) | Health check interval | `"10s"` |
-| [`envoySidecar.healthCheck.timeout`](./values.yaml#L1229) | Health check timeout | `"5s"` |
-| [`envoySidecar.healthCheck.unhealthyThreshold`](./values.yaml#L1235) | Unhealthy threshold | `2` |
-| [`envoySidecar.image`](./values.yaml#L1213) | Envoy sidecar image configuration | [...](./values.yaml#L1213) |
-| [`envoySidecar.port`](./values.yaml#L1219) | Port where Envoy sidecar listens | `8080` |
-| [`envoySidecar.resources`](./values.yaml#L1242) | Resource limits for Envoy sidecar | [...](./values.yaml#L1242) |
-| [`extraIngresses`](./values.yaml#L1097) | Additional ingresses, e.g. for the dashboard | [...](./values.yaml#L1097) |
-| [`gateway`](./values.yaml#L1113) | Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) | [...](./values.yaml#L1113) |
-| [`gateway.annotations`](./values.yaml#L1119) | Annotations for the HTTPRoute resource | `{}` |
-| [`gateway.enabled`](./values.yaml#L1116) | Enable Gateway API HTTPRoute | `false` |
-| [`gateway.extraHTTPRoutes`](./values.yaml#L1187) | Additional HTTPRoutes, e.g. for the dashboard | [...](./values.yaml#L1187) |
-| [`gateway.gateway`](./values.yaml#L1149) | Optional [Gateway](https://gateway-api.sigs.k8s.io/api-types/gateway/) resource. Most clusters have Gateways managed by platform teams; enable this only if you want the chart to create one. | [...](./values.yaml#L1149) |
-| [`gateway.gateway.addresses`](./values.yaml#L1182) | Gateway [addresses](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayAddress) | `[]` |
-| [`gateway.gateway.annotations`](./values.yaml#L1158) | Annotations for the Gateway resource | `{}` |
-| [`gateway.gateway.enabled`](./values.yaml#L1152) | Create a Gateway resource | `false` |
-| [`gateway.gateway.gatewayClassName`](./values.yaml#L1155) | GatewayClass name (e.g. `amazon-vpc-lattice`, or a custom ALB class) | `""` |
-| [`gateway.gateway.infrastructure`](./values.yaml#L1175) | [Infrastructure](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayInfrastructure) parameters, e.g. `parametersRef` for AWS Load Balancer Controller | `{}` |
-| [`gateway.gateway.labels`](./values.yaml#L1161) | Labels for the Gateway resource | `{}` |
-| [`gateway.gateway.listeners`](./values.yaml#L1164) | Gateway [listeners](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.Listener) | `[]` |
-| [`gateway.hostnames`](./values.yaml#L1133) | Hostnames for the HTTPRoute | `[]` |
-| [`gateway.labels`](./values.yaml#L1122) | Labels for the HTTPRoute resource | `{}` |
-| [`gateway.parentRefs`](./values.yaml#L1127) | References to Gateway resources this route attaches to. When `gateway.gateway.enabled` is true and this is empty, the chart-created Gateway is used automatically. See [ParentRef](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.ParentReference) | `[]` |
-| [`gateway.rules`](./values.yaml#L1139) | HTTP routing rules. When empty, a default catch-all rule routing to the chart service is created. When rules are provided without `backendRefs`, the chart service is used as the default backend. | `[]` |
-| [`ingress`](./values.yaml#L1062) | Ingress | [...](./values.yaml#L1062) |
-| [`ingress.annotations`](./values.yaml#L1071) | Ingress annotations | `{}` |
-| [`ingress.className`](./values.yaml#L1068) | Ingress class name | `""` |
-| [`ingress.enabled`](./values.yaml#L1065) | Enable ingress | `false` |
-| [`ingress.hosts`](./values.yaml#L1074) | Hosts | `[]` |
-| [`ingress.tls`](./values.yaml#L1088) | Ingress TLS section | `[]` |
-| [`networkPolicy`](./values.yaml#L1254) | [Network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) | [...](./values.yaml#L1254) |
-| [`networkPolicy.allowExternal`](./values.yaml#L1262) | Allow access from anywhere | `true` |
-| [`networkPolicy.allowExternalEgress`](./values.yaml#L1286) | Allow the pod to access any range of port and all destinations. | `true` |
-| [`networkPolicy.enabled`](./values.yaml#L1257) | Enable network policy | `true` |
-| [`networkPolicy.extraEgress`](./values.yaml#L1289) | Extra egress rules | `[]` |
-| [`networkPolicy.extraIngress`](./values.yaml#L1265) | Additional ingress rules | `[]` |
-| [`networkPolicy.ingressMatchSelectorLabels`](./values.yaml#L1280) | Allow traffic from other namespaces | `[]` |
-| [`service`](./values.yaml#L1042) | Service | [...](./values.yaml#L1042) |
-| [`service.annotations`](./values.yaml#L1051) | Service annotations | `{}` |
-| [`service.internalTrafficPolicy`](./values.yaml#L1054) | Service internal traffic policy | `"Cluster"` |
-| [`service.port`](./values.yaml#L1048) | Service port — see also `config.port` | `5000` |
-| [`service.trafficDistribution`](./values.yaml#L1057) | Service [traffic distribution policy](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution) | `nil` |
-| [`service.type`](./values.yaml#L1045) | Service type | `"ClusterIP"` |
+| [`envoySidecar`](./values.yaml#L1207) | Envoy sidecar for consistent hashing by document ID | [...](./values.yaml#L1207) |
+| [`envoySidecar.adminPort`](./values.yaml#L1223) | Admin port for Envoy | `9901` |
+| [`envoySidecar.enabled`](./values.yaml#L1210) | Enable Envoy sidecar for consistent hashing | `false` |
+| [`envoySidecar.healthCheck`](./values.yaml#L1227) | Health check configuration for upstream cluster | [...](./values.yaml#L1227) |
+| [`envoySidecar.healthCheck.healthyThreshold`](./values.yaml#L1239) | Healthy threshold | `2` |
+| [`envoySidecar.healthCheck.interval`](./values.yaml#L1233) | Health check interval | `"10s"` |
+| [`envoySidecar.healthCheck.timeout`](./values.yaml#L1230) | Health check timeout | `"5s"` |
+| [`envoySidecar.healthCheck.unhealthyThreshold`](./values.yaml#L1236) | Unhealthy threshold | `2` |
+| [`envoySidecar.image`](./values.yaml#L1214) | Envoy sidecar image configuration | [...](./values.yaml#L1214) |
+| [`envoySidecar.port`](./values.yaml#L1220) | Port where Envoy sidecar listens | `8080` |
+| [`envoySidecar.resources`](./values.yaml#L1243) | Resource limits for Envoy sidecar | [...](./values.yaml#L1243) |
+| [`extraIngresses`](./values.yaml#L1098) | Additional ingresses, e.g. for the dashboard | [...](./values.yaml#L1098) |
+| [`gateway`](./values.yaml#L1114) | Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) | [...](./values.yaml#L1114) |
+| [`gateway.annotations`](./values.yaml#L1120) | Annotations for the HTTPRoute resource | `{}` |
+| [`gateway.enabled`](./values.yaml#L1117) | Enable Gateway API HTTPRoute | `false` |
+| [`gateway.extraHTTPRoutes`](./values.yaml#L1188) | Additional HTTPRoutes, e.g. for the dashboard | [...](./values.yaml#L1188) |
+| [`gateway.gateway`](./values.yaml#L1150) | Optional [Gateway](https://gateway-api.sigs.k8s.io/api-types/gateway/) resource. Most clusters have Gateways managed by platform teams; enable this only if you want the chart to create one. | [...](./values.yaml#L1150) |
+| [`gateway.gateway.addresses`](./values.yaml#L1183) | Gateway [addresses](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayAddress) | `[]` |
+| [`gateway.gateway.annotations`](./values.yaml#L1159) | Annotations for the Gateway resource | `{}` |
+| [`gateway.gateway.enabled`](./values.yaml#L1153) | Create a Gateway resource | `false` |
+| [`gateway.gateway.gatewayClassName`](./values.yaml#L1156) | GatewayClass name (e.g. `amazon-vpc-lattice`, or a custom ALB class) | `""` |
+| [`gateway.gateway.infrastructure`](./values.yaml#L1176) | [Infrastructure](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayInfrastructure) parameters, e.g. `parametersRef` for AWS Load Balancer Controller | `{}` |
+| [`gateway.gateway.labels`](./values.yaml#L1162) | Labels for the Gateway resource | `{}` |
+| [`gateway.gateway.listeners`](./values.yaml#L1165) | Gateway [listeners](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.Listener) | `[]` |
+| [`gateway.hostnames`](./values.yaml#L1134) | Hostnames for the HTTPRoute | `[]` |
+| [`gateway.labels`](./values.yaml#L1123) | Labels for the HTTPRoute resource | `{}` |
+| [`gateway.parentRefs`](./values.yaml#L1128) | References to Gateway resources this route attaches to. When `gateway.gateway.enabled` is true and this is empty, the chart-created Gateway is used automatically. See [ParentRef](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.ParentReference) | `[]` |
+| [`gateway.rules`](./values.yaml#L1140) | HTTP routing rules. When empty, a default catch-all rule routing to the chart service is created. When rules are provided without `backendRefs`, the chart service is used as the default backend. | `[]` |
+| [`ingress`](./values.yaml#L1063) | Ingress | [...](./values.yaml#L1063) |
+| [`ingress.annotations`](./values.yaml#L1072) | Ingress annotations | `{}` |
+| [`ingress.className`](./values.yaml#L1069) | Ingress class name | `""` |
+| [`ingress.enabled`](./values.yaml#L1066) | Enable ingress | `false` |
+| [`ingress.hosts`](./values.yaml#L1075) | Hosts | `[]` |
+| [`ingress.tls`](./values.yaml#L1089) | Ingress TLS section | `[]` |
+| [`networkPolicy`](./values.yaml#L1255) | [Network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) | [...](./values.yaml#L1255) |
+| [`networkPolicy.allowExternal`](./values.yaml#L1263) | Allow access from anywhere | `true` |
+| [`networkPolicy.allowExternalEgress`](./values.yaml#L1287) | Allow the pod to access any range of port and all destinations. | `true` |
+| [`networkPolicy.enabled`](./values.yaml#L1258) | Enable network policy | `true` |
+| [`networkPolicy.extraEgress`](./values.yaml#L1290) | Extra egress rules | `[]` |
+| [`networkPolicy.extraIngress`](./values.yaml#L1266) | Additional ingress rules | `[]` |
+| [`networkPolicy.ingressMatchSelectorLabels`](./values.yaml#L1281) | Allow traffic from other namespaces | `[]` |
+| [`service`](./values.yaml#L1043) | Service | [...](./values.yaml#L1043) |
+| [`service.annotations`](./values.yaml#L1052) | Service annotations | `{}` |
+| [`service.internalTrafficPolicy`](./values.yaml#L1055) | Service internal traffic policy | `"Cluster"` |
+| [`service.port`](./values.yaml#L1049) | Service port — see also `config.port` | `5000` |
+| [`service.trafficDistribution`](./values.yaml#L1058) | Service [traffic distribution policy](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution) | `nil` |
+| [`service.type`](./values.yaml#L1046) | Service type | `"ClusterIP"` |
 
 ### Observability
 
@@ -745,41 +745,42 @@ Note:
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`lifecycle`](./values.yaml#L1349) | [Lifecycle](https://kubernetes.io/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/) | `map[]` |
-| [`livenessProbe`](./values.yaml#L1319) | [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1319) |
-| [`readinessProbe`](./values.yaml#L1332) | [Readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1332) |
-| [`startupProbe`](./values.yaml#L1306) | [Startup probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1306) |
-| [`terminationGracePeriodSeconds`](./values.yaml#L1345) | [Termination grace period](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). How long Kubernetes waits after `SIGTERM` before `SIGKILL`. To let a long request finish, keep the pod out of rotation before `SIGTERM` using `lifecycle`, and size this above that delay. | `65` |
+| [`lifecycle`](./values.yaml#L1350) | [Lifecycle](https://kubernetes.io/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/) | `map[]` |
+| [`livenessProbe`](./values.yaml#L1320) | [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1320) |
+| [`readinessProbe`](./values.yaml#L1333) | [Readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1333) |
+| [`startupProbe`](./values.yaml#L1307) | [Startup probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1307) |
+| [`terminationGracePeriodSeconds`](./values.yaml#L1346) | [Termination grace period](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). How long Kubernetes waits after `SIGTERM` before `SIGKILL`. To let a long request finish, keep the pod out of rotation before `SIGTERM` using `lifecycle`, and size this above that delay. | `65` |
 
 ### Scheduling
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`affinity`](./values.yaml#L1404) | Node affinity | `{}` |
-| [`autoscaling`](./values.yaml#L1357) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1357) |
-| [`nodeSelector`](./values.yaml#L1401) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
-| [`podDisruptionBudget`](./values.yaml#L1394) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1394) |
-| [`priorityClassName`](./values.yaml#L1413) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
-| [`replicaCount`](./values.yaml#L1382) | Number of replicas | `1` |
-| [`resources`](./values.yaml#L1379) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
-| [`schedulerName`](./values.yaml#L1416) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
-| [`tolerations`](./values.yaml#L1407) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
-| [`topologySpreadConstraints`](./values.yaml#L1410) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
-| [`updateStrategy`](./values.yaml#L1385) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
+| [`affinity`](./values.yaml#L1405) | Node affinity | `{}` |
+| [`autoscaling`](./values.yaml#L1358) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1358) |
+| [`nodeSelector`](./values.yaml#L1402) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
+| [`podDisruptionBudget`](./values.yaml#L1395) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1395) |
+| [`priorityClassName`](./values.yaml#L1414) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
+| [`replicaCount`](./values.yaml#L1383) | Number of replicas | `1` |
+| [`resources`](./values.yaml#L1380) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
+| [`schedulerName`](./values.yaml#L1417) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
+| [`tolerations`](./values.yaml#L1408) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
+| [`topologySpreadConstraints`](./values.yaml#L1411) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
+| [`updateStrategy`](./values.yaml#L1386) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
 
 ### Storage resource definitions
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`cloudNativePG`](./values.yaml#L1421) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1421) |
-| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1456) | Cluster annotations | `{}` |
-| [`cloudNativePG.clusterLabels`](./values.yaml#L1453) | Cluster labels | `{}` |
-| [`cloudNativePG.clusterName`](./values.yaml#L1433) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
-| [`cloudNativePG.clusterSpec`](./values.yaml#L1437) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1437) |
-| [`cloudNativePG.enabled`](./values.yaml#L1424) | Enable CloudNativePG resources | `false` |
-| [`cloudNativePG.operatorNamespace`](./values.yaml#L1427) | CloudNativePG operator namespace | `"cnpg-system"` |
-| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1430) | CloudNativePG operator release name | `"cloudnative-pg"` |
-| [`cloudNativePG.superuserSecret`](./values.yaml#L1459) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
+| [`cloudNativePG`](./values.yaml#L1422) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1422) |
+| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1457) | Cluster annotations | `{}` |
+| [`cloudNativePG.clusterLabels`](./values.yaml#L1454) | Cluster labels | `{}` |
+| [`cloudNativePG.clusterName`](./values.yaml#L1434) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
+| [`cloudNativePG.clusterSpec`](./values.yaml#L1438) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1438) |
+| [`cloudNativePG.enabled`](./values.yaml#L1425) | Enable CloudNativePG resources | `false` |
+| [`cloudNativePG.networkPolicy`](./values.yaml#L1466) | Network policy to allow access to the cluster | `{"enabled":true}` |
+| [`cloudNativePG.operatorNamespace`](./values.yaml#L1428) | CloudNativePG operator namespace | `"cnpg-system"` |
+| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1431) | CloudNativePG operator release name | `"cloudnative-pg"` |
+| [`cloudNativePG.superuserSecret`](./values.yaml#L1460) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
 
 ### Other Values
 
@@ -789,7 +790,7 @@ Note:
 | [`config.hoard.binaryCopyThreshold`](./values.yaml#L265) | `HOARD_BINARY_COPY_THRESHOLD` — internal parameter, do not change unless explicitly recommended by Nutrient support. | `2` |
 | [`config.http2SharedRendering.checkinTimeoutMilliseconds`](./values.yaml#L276) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKIN_TIMEOUT` — document processing daemon checkin timeout. Do not change unless explicitly recommended by Nutrient support. | `0` |
 | [`config.http2SharedRendering.checkoutTimeoutMilliseconds`](./values.yaml#L279) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKOUT_TIMEOUT` — document processing daemon checkout timeout. Do not change unless explicitly recommended by Nutrient support. | `5000` |
-| [`revisionHistoryLimit`](./values.yaml#L1389) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
+| [`revisionHistoryLimit`](./values.yaml#L1390) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
 
 ## Contribution
 

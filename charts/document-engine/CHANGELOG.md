@@ -1,7 +1,8 @@
 # Changelog
 
 - [Changelog](#changelog)
-  - [8.11.0 (unreleased)](#8110-unreleased)
+  - [8.12.0 (unreleased)](#8120-unreleased)
+  - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
   - [8.9.1 (2026-11-27)](#891-2026-11-27)
   - [8.9.0 (2026-11-04)](#890-2026-11-04)
@@ -248,9 +249,13 @@
   - [2.0.0](#200)
     - [Changed](#changed-68)
 
-## 8.11.0 (unreleased)
+## 8.12.0 (unreleased)
 
 * Added `documentAuthoring` values (`enabled`, `writeIntervalMs`, `maxStateBytes`, `collabMaxMemoryBytes` and `jobs.*`) for editable DOCX and XLSX documents with Nutrient Document Authoring. They set the `DOCUMENT_AUTHORING_*` environment variables. Nothing changes until `documentAuthoring.enabled` is `true`.
+
+## 8.11.0 (2026-12-03)
+
+* Added the `nutrient.io/image-tag` annotation in `Chart.yaml` as a default for `image.tag`. If `image.tag` is empty, the chart uses the annotation, else the chart `appVersion` as before. This release does not set the annotation, so an existing deployment is unaffected. A value set in `image.tag` always takes precedence.
 
 ## 8.10.0 (2026-12-02)
 
