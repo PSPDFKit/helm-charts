@@ -1,0 +1,28 @@
+name: Image available
+
+# Blocks the merge of a Document Engine chart that names an image in its
+# `nutrient.io/image-tag` annotation until that image is public on Docker Hub
+# and ECR Public. Without the annotation, the job passes at once.
+# It runs on every pull request, so it can be a required check on master.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  image-available:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6
+        with:
+          python-version: '3.13'
+
+      - name: Check the Document Engine image
+        run: |
+          python -m pip install 'PyYAML>=6,<7'
+          python .github/scripts/image_available.py charts/document-engine

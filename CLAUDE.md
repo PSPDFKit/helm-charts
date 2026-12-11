@@ -85,11 +85,12 @@ These annotations drive README and schema generation:
 
 ## CI Workflows
 
-Three GitHub Actions workflows run on this repository:
+Four GitHub Actions workflows run on this repository:
 
 1. **Documentation** (`helm-docs.yaml`) — PR trigger. Validates README.md is in sync with values.yaml. Fails on diff.
 2. **Lint and Test** (`lint-test.yaml`) — PR trigger. Runs `ct lint` and `ct install` against a Kind cluster with CloudNativePG and Garage pre-installed.
-3. **Release** (`release.yml`) — Push to `master`. Publishes chart releases via chart-releaser and updates GitHub release notes from CHANGELOG.md.
+3. **Image available** (`image-available.yaml`) — PR trigger. If the Document Engine `Chart.yaml` has a `nutrient.io/image-tag` annotation, checks that the tag is public on Docker Hub and ECR Public, with amd64 and arm64, the same digest, and the chart's `appVersion` as its `X.Y.Z`. Passes at once without the annotation. Script: `.github/scripts/image_available.py`.
+4. **Release** (`release.yml`) — Push to `master`. Publishes chart releases via chart-releaser and updates GitHub release notes from CHANGELOG.md.
 
 ## CI Test Values
 
