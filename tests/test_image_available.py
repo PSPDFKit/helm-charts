@@ -1,7 +1,9 @@
 """Run with: python -m unittest discover -s tests -v (requires PyYAML).
 
 The image gate for a chart's `nutrient.io/image-tag` annotation, with the
-registries replaced by a fake. No network access.
+registries replaced by a fake. No network access. The charts are fixtures,
+not the repository's Chart.yaml, so a rebuild chart on a branch does not
+change what the tests check.
 """
 
 import hashlib
@@ -16,13 +18,20 @@ image_available = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(image_available)
 
 TAG = "1.21.0-r20261209"
-CHART = (ROOT / "charts/document-engine/Chart.yaml").read_text()
+
+
+def chart(app_version="1.21.0", annotations=None):
+    text = f'apiVersion: v2\nname: document-engine\nversion: 8.11.1\nappVersion: "{app_version}"\n'
+    if annotations:
+        text += "annotations:\n" + "".join(f'  {key}: "{value}"\n' for key, value in annotations.items())
+    return text
+
+
+CHART = chart()
 
 
 def rebuild_chart(tag=TAG, app_version="1.21.0"):
-    text = CHART.replace(f'appVersion: "{image_available.yaml.safe_load(CHART)["appVersion"]}"',
-                         f'appVersion: "{app_version}"')
-    return f'{text}annotations:\n  nutrient.io/image-tag: "{tag}"\n'
+    return chart(app_version, {"nutrient.io/image-tag": tag})
 
 
 def index(*platforms):
@@ -68,10 +77,12 @@ class ImageAvailableTest(unittest.TestCase):
             self.check(text, registries)
 
     def test_chart_without_annotation_passes_without_asking_a_registry(self):
-        registries = Registries()
-        lines = self.check(CHART, registries)
-        self.assertEqual(registries.asked, [])
-        self.assertIn("No nutrient.io/image-tag annotation", lines[0])
+        for text in (CHART, chart(annotations={"artifacthub.io/license": "BSD-3-Clause"})):
+            with self.subTest(text=text):
+                registries = Registries()
+                lines = self.check(text, registries)
+                self.assertEqual(registries.asked, [])
+                self.assertIn("No nutrient.io/image-tag annotation", lines[0])
 
     def test_public_tag_passes(self):
         registries = both()
