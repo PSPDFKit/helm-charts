@@ -450,7 +450,11 @@
           "type": "boolean"
         },
         "allowRemoteDocuments": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "pattern": "^(true|false|yes|no|on|off|\\s*(url|s3|azure)\\s*(,\\s*(url|s3|azure)\\s*)*)$"
         },
         "asyncAdmissionQueueLimits": {
           "type": "string"
