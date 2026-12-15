@@ -1,11 +1,14 @@
 """Check that the image a chart's `nutrient.io/image-tag` annotation names is public.
 
-Usage: python .github/scripts/image_available.py [CHART_DIR]   (requires PyYAML, Docker Buildx)
+Usage: python .github/scripts/image_available.py [CHART_DIR] [--base-chart FILE]
+Requires PyYAML and Docker Buildx.
 
 The Document Engine chart deploys the tag in its `nutrient.io/image-tag`
 annotation instead of `appVersion` (the `document-engine.imageTag` helper).
 A chart with the annotation must not merge before that image is public, or
 installs fail to pull it. Without the annotation, the check passes.
+With --base-chart, skip registry queries when the annotation and appVersion
+are unchanged from the base Chart.yaml.
 
 With the annotation, the tag must:
 - have the form X.Y.Z-rYYYYMMDD or X.Y.Z-rYYYYMMDDHHMM, with X.Y.Z equal to
@@ -15,6 +18,7 @@ With the annotation, the tag must:
 - have the same index digest in every registry.
 """
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -53,16 +57,23 @@ def inspect(reference, attempts=3, delay=10):
     raise Unavailable(f"{reference}: {error}")
 
 
-def check(chart_text, inspect=inspect):
-    """Return a list of lines that say what passed. Raise Unavailable on failure."""
+def image_fields(chart_text):
     chart = yaml.safe_load(chart_text) or {}
     annotations = chart.get("annotations") or {}
-    tag = annotations.get(ANNOTATION)
+    return annotations.get(ANNOTATION), chart.get("appVersion")
+
+
+def check(chart_text, inspect=inspect, *, base_chart_text=None):
+    """Return a list of lines that say what passed. Raise Unavailable on failure."""
+    tag, app_version = image_fields(chart_text)
     if tag is None:
         return [f"No {ANNOTATION} annotation: the chart deploys appVersion. Nothing to check."]
 
+    if base_chart_text is not None and (tag, app_version) == image_fields(base_chart_text):
+        return [f"{ANNOTATION} and appVersion are unchanged. Skipping registry checks."]
+
     tag = str(tag)
-    app_version = str(chart.get("appVersion"))
+    app_version = str(app_version)
     match = TAG.fullmatch(tag)
     if match is None:
         raise Unavailable(f"{ANNOTATION} is '{tag}', not X.Y.Z-rYYYYMMDD or X.Y.Z-rYYYYMMDDHHMM.")
@@ -100,11 +111,16 @@ def check(chart_text, inspect=inspect):
 
 
 def main(argv):
-    chart_dir = Path(argv[1] if len(argv) > 1 else "charts/document-engine")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("chart_dir", type=Path, nargs="?", default="charts/document-engine")
+    parser.add_argument("--base-chart", type=Path, help="Chart.yaml from the pull request base")
+    args = parser.parse_args(argv[1:])
+    chart_path = args.chart_dir / "Chart.yaml"
+    base_chart_text = args.base_chart.read_text() if args.base_chart else None
     try:
-        lines = check((chart_dir / "Chart.yaml").read_text())
+        lines = check(chart_path.read_text(), base_chart_text=base_chart_text)
     except Unavailable as error:
-        print(f"::error file={chart_dir / 'Chart.yaml'}::{error}")
+        print(f"::error file={chart_path}::{error}")
         print("A chart that names this image must not merge before the image is public. "
               "If the image is still being published, re-run this check later.")
         return 1

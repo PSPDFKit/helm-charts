@@ -84,6 +84,27 @@ class ImageAvailableTest(unittest.TestCase):
                 self.assertEqual(registries.asked, [])
                 self.assertIn("No nutrient.io/image-tag annotation", lines[0])
 
+    def test_unrelated_chart_changes_skip_registry_queries(self):
+        registries = Registries()
+        updated = rebuild_chart().replace("8.11.1", "8.11.2") + '  artifacthub.io/license: "BSD-3-Clause"\n'
+        image_available.check(updated, inspect=registries, base_chart_text=rebuild_chart())
+        self.assertEqual(registries.asked, [])
+
+    def test_added_or_changed_tag_queries_both_registries(self):
+        for base in (CHART, rebuild_chart(tag="1.21.0-r20261208")):
+            with self.subTest(base=base):
+                registries = both()
+                image_available.check(rebuild_chart(), inspect=registries, base_chart_text=base)
+                self.assertEqual(registries.asked, [
+                    f"docker.io/pspdfkit/document-engine:{TAG}",
+                    f"public.ecr.aws/pspdfkit/document-engine:{TAG}",
+                ])
+
+    def test_app_version_change_alone_rejects_stale_tag(self):
+        with self.assertRaisesRegex(image_available.Unavailable, "but appVersion is 1.22.0"):
+            image_available.check(rebuild_chart(app_version="1.22.0"), inspect=Registries(),
+                                  base_chart_text=rebuild_chart())
+
     def test_public_tag_passes(self):
         registries = both()
         lines = self.check(rebuild_chart(), registries)
