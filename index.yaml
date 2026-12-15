@@ -432,6 +432,26 @@ entries:
   document-engine:
   - apiVersion: v2
     appVersion: 1.21.0
+    created: "2026-12-15T21:18:46.128950112Z"
+    description: Document Engine is a backend software for processing documents and
+      powering automation workflows.
+    digest: c516d6cebbc3bacec76746b3c70a047d7e8a09539fc8aac384eafb0ce330bf75
+    home: https://www.nutrient.io/sdk/document-engine
+    icon: https://cdn.prod.website-files.com/65fdb7696055f07a05048833/66e58e33c3880ff24aa34027_nutrient-logo.png
+    keywords:
+    - nutrient
+    - document-engine
+    maintainers:
+    - email: support@nutrient.io
+      name: Nutrient
+      url: https://www.nutrient.io
+    name: document-engine
+    type: application
+    urls:
+    - https://github.com/PSPDFKit/helm-charts/releases/download/document-engine-8.12.0/document-engine-8.12.0.tgz
+    version: 8.12.0
+  - apiVersion: v2
+    appVersion: 1.21.0
     created: "2026-12-07T02:05:03.528024802Z"
     description: Document Engine is a backend software for processing documents and
       powering automation workflows.
@@ -4884,4 +4904,4 @@ entries:
     urls:
     - https://github.com/PSPDFKit/helm-charts/releases/download/simple-resource-wrapper-1.0.0/simple-resource-wrapper-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-09T13:04:07.072346602Z"
+generated: "2026-12-15T21:18:46.129228704Z"
