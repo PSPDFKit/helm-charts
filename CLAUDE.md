@@ -85,7 +85,7 @@ These annotations drive README and schema generation:
 
 ## CI Workflows
 
-Four GitHub Actions workflows run on this repository:
+GitHub Actions workflows run on this repository:
 
 1. **Documentation** (`helm-docs.yaml`) — PR trigger. Validates README.md is in sync with values.yaml. Fails on diff.
 2. **Lint and Test** (`lint-test.yaml`) — PR trigger. Runs `ct lint` and `ct install` against a Kind cluster with CloudNativePG and Garage pre-installed.
