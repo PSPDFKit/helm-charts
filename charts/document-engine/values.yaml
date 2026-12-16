@@ -188,9 +188,11 @@ config:
   # -- `ALLOW_DOCUMENT_UPLOADS`
   # @section -- 03. Configuration options
   allowDocumentUploads: true
-  # -- `ALLOW_REMOTE_DOCUMENTS`
+  # -- `ALLOW_REMOTE_DOCUMENTS` — remote sources new documents may be created from:
+  # `true` allows URLs only, `false` allows none, or a comma-separated list of `url`, `s3` and `azure`, for example `url,s3`.
+  # A list needs a Document Engine release that supports it; earlier releases accept only `true` or `false` and won't start with a list.
   # @section -- 03. Configuration options
-  allowRemoteDocuments: true
+  allowRemoteDocuments: true  # @schema type: [boolean, string]; pattern: ^(true|false|yes|no|on|off|\s*(url|s3|azure)\s*(,\s*(url|s3|azure)\s*)*)$
   # -- `ALLOW_DOCUMENT_GENERATION`
   # @section -- 03. Configuration options
   allowDocumentGeneration: true

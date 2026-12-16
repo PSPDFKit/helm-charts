@@ -1,7 +1,8 @@
 # Changelog
 
 - [Changelog](#changelog)
-  - [8.12.0 (unreleased)](#8120-unreleased)
+  - [8.13.0 (unreleased)](#8130-unreleased)
+  - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
   - [8.9.1 (2026-11-27)](#891-2026-11-27)
@@ -249,9 +250,13 @@
   - [2.0.0](#200)
     - [Changed](#changed-68)
 
-## 8.12.0 (unreleased)
+## 8.13.0 (unreleased)
 
 * Added `documentAuthoring` values (`enabled`, `writeIntervalMs`, `maxStateBytes`, `collabMaxMemoryBytes` and `jobs.*`) for editable DOCX and XLSX documents with Nutrient Document Authoring. They set the `DOCUMENT_AUTHORING_*` environment variables. Nothing changes until `documentAuthoring.enabled` is `true`.
+
+## 8.12.0 (2026-12-14)
+
+* `config.allowRemoteDocuments` accepts a comma-separated list of remote sources (`url`, `s3`, `azure`) as well as `true` or `false`, for example `url,s3`. A list needs a Document Engine release that supports it; earlier releases accept only `true` or `false` and won't start with a list. The default, `true`, is unchanged.
 
 ## 8.11.0 (2026-12-03)
 
