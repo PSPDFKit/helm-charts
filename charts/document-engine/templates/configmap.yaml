@@ -286,6 +286,21 @@ data:
 {{-   end }}
 {{- end }}
 #
+# Document Authoring
+#
+{{- with .Values.documentAuthoring }}
+{{-   if .enabled }}
+  DOCUMENT_AUTHORING_ENABLED: "true"
+  DOCUMENT_AUTHORING_WRITE_INTERVAL: {{ .writeIntervalMs | int64 | quote }}
+  DOCUMENT_AUTHORING_MAX_STATE_BYTES: {{ .maxStateBytes | int64 | quote }}
+  DOCUMENT_AUTHORING_COLLAB_MAX_MEMORY_BYTES: {{ .collabMaxMemoryBytes | int64 | quote }}
+  DOCUMENT_AUTHORING_JOBS_POOL_SIZE: {{ .jobs.poolSize | int64 | quote }}
+  DOCUMENT_AUTHORING_JOBS_QUEUE_LIMIT: {{ .jobs.queueLimit | int64 | quote }}
+  DOCUMENT_AUTHORING_JOB_TIMEOUT: {{ .jobs.timeoutMs | int64 | quote }}
+  DOCUMENT_AUTHORING_JOBS_MAX_MEMORY_BYTES: {{ .jobs.maxMemoryBytes | int64 | quote }}
+{{-   end }}
+{{- end }}
+#
 # Dashboard
 #
 {{- with .Values.dashboard }}

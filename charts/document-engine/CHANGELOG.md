@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.13.0 (unreleased)](#8130-unreleased)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
@@ -248,6 +249,10 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.13.0 (unreleased)
+
+* Added `documentAuthoring` values (`enabled`, `writeIntervalMs`, `maxStateBytes`, `collabMaxMemoryBytes` and `jobs.*`) for editable DOCX and XLSX documents with Nutrient Document Authoring. They set the `DOCUMENT_AUTHORING_*` environment variables. Nothing changes until `documentAuthoring.enabled` is `true`.
 
 ## 8.12.0 (2026-12-14)
 
