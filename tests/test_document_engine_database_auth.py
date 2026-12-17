@@ -65,6 +65,17 @@ class DatabaseAuthTest(unittest.TestCase):
                    "--set", "dashboard.auth.username=u", "--set", "dashboard.auth.password=p").stdout,
         )
 
+    def test_missing_method_renders_as_the_default(self):
+        # `helm upgrade --reuse-values` from a chart without the value leaves it unset.
+        pins = ["--set", "apiAuth.apiToken=t", "--set", "apiAuth.secretKeyBase=k",
+                "--set", "dashboard.auth.username=u", "--set", "dashboard.auth.password=p"]
+        for tls in ([], TLS):
+            with self.subTest(tls=tls):
+                self.assertEqual(
+                    render(*pins, *tls, "--set", "database.postgres.auth=null").stdout,
+                    render(*pins, *tls).stdout,
+                )
+
     def test_token_methods_set_pgauth_and_render_no_password(self):
         for method in ("azure", "aws"):
             for workload in ([], ["--set", "workloadType=StatefulSet"]):
