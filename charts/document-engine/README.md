@@ -102,23 +102,23 @@ With `database.postgres.auth` set to `azure` or `aws`, Document Engine 1.22.0 or
 In these modes the chart:
 
 * sets `PGAUTH`;
-* renders neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`. Document Engine stops at startup when a password reaches it, so keep both out of `externalSecretName` and `externalAdminSecretName` too;
+* renders neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`. Document Engine stops at startup when `PG_ADMIN_PASSWORD` is set, so keep both out of `externalSecretName` and `externalAdminSecretName` too;
 * fails to render unless `database.postgres.tls.enabled`, `tls.verify` and `tls.hostVerify` are all `true`, because Document Engine sends the token only to a server whose certificate it has checked.
 
-Document Engine signs in as `adminUsername` (`PG_ADMIN_USER`) when it is set, for migrations and at runtime, so set both `username` and `adminUsername` to the database role of the identity.
+Document Engine signs in as `adminUsername` (`PG_ADMIN_USER`) when it is set, for migrations and at runtime, so set both `username` and `adminUsername` to the database role of the identity. With `externalSecretName` and no `externalAdminSecretName`, the chart still renders `adminUsername`: set it to the role in the secret.
 
-The token comes from the pod's cloud identity. The migration job uses the same service account as the Document Engine pods.
+The token comes from the pod's cloud identity. The migration job uses the same service account as the Document Engine pods. With `networkPolicy.allowExternalEgress: false`, allow the identity endpoints the pods use in `networkPolicy.extraEgress`: AWS STS or Microsoft Entra, the instance metadata service, or the EKS Pod Identity agent.
 
 * `aws`:
   * EKS IAM roles for service accounts: annotate the service account with the role (`eks.amazonaws.com/role-arn` in `serviceAccount.annotations`).
   * EKS Pod Identity: associate the role with the chart's service account through EKS; no annotation is needed.
-  * Otherwise, the node's instance role, the S3 asset storage keys (`assetStorage.s3.accessKeyId`), or `PG_AWS_ACCESS_KEY_ID`, `PG_AWS_SECRET_ACCESS_KEY` and `PG_AWS_ROLE_ARN` in `extraEnvs` or `extraEnvFrom`.
+  * Otherwise, the node's instance role, the S3 asset storage keys (`assetStorage.s3.accessKeyId`), or an identity of the database's own: an access key pair (`PG_AWS_ACCESS_KEY_ID`, `PG_AWS_SECRET_ACCESS_KEY`), a role (`PG_AWS_ROLE_ARN`), or both, with keys from a Secret through `extraEnvFrom`.
   * Set `PG_AWS_REGION` in `extraEnvs` when the pod's `AWS_REGION` is unset or names another region.
   * Set `host` to the endpoint that RDS lists, since the token is signed for that host name.
   * The container doesn't trust the Amazon RDS certificate authorities: put the [bundle for the database's region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) in `tls.trustBundle`, or mount it with `certificateTrust.customCertificates` and name it in `tls.trustFileName`.
 * `azure`:
   * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and label the pods with `azure.workload.identity/use: "true"` in `podLabels` and, with migration jobs, in `database.migrationJob.podLabels`.
-  * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or `PG_AZURE_*` variables in `extraEnvs` or `extraEnvFrom` for an identity of the database's own.
+  * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or `PG_AZURE_*` variables for an identity of the database's own, with a client secret from a Secret through `extraEnvFrom`.
 
 For the database setup and every variable, see the Document Engine [configuration options](https://www.nutrient.io/guides/document-engine/configuration/options/).
 
