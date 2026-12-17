@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.13.0 (2026-12-17)](#8130-2026-12-17)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
@@ -248,6 +249,11 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.13.0 (2026-12-17)
+
+* Added `database.postgres.auth`, which signs Document Engine in to PostgreSQL with a token instead of a password: `azure` for a Microsoft Entra token (Azure Database for PostgreSQL) or `aws` for an IAM token (Amazon RDS and Aurora PostgreSQL). In these modes the chart sets `PGAUTH`, renders neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`, and fails to render unless `database.postgres.tls.enabled`, `tls.verify` and `tls.hostVerify` are `true`. They need Document Engine 1.22.0 or later. The default, `password`, renders as before. See [Token sign-in to PostgreSQL](https://github.com/PSPDFKit/helm-charts/tree/master/charts/document-engine#token-sign-in-to-postgresql).
+* The migration job loads `assetStorage.azure.externalSecretName` when Azure Blob Storage is enabled, as the Document Engine pods do.
 
 ## 8.12.0 (2026-12-14)
 

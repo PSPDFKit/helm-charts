@@ -352,25 +352,33 @@ database:
     # -- `PGDATABASE`
     # @section -- 05. Database
     database: document-engine
+    # -- How Document Engine signs in to PostgreSQL (`PGAUTH`): `password`,
+    # `azure` (a Microsoft Entra token, for Azure Database for PostgreSQL)
+    # or `aws` (an IAM token, for Amazon RDS and Aurora PostgreSQL).
+    # `azure` and `aws` render neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`,
+    # and need `tls.enabled`, `tls.verify` and `tls.hostVerify`.
+    # See [Token sign-in to PostgreSQL](#token-sign-in-to-postgresql)
+    # @section -- 05. Database
+    auth: password  # @schema enum: [password, azure, aws]
     # -- `PGUSER`
     # @section -- 05. Database
     username: postgres
-    # -- `PGPASSWORD`
+    # -- `PGPASSWORD`, only with `auth: password`
     # @section -- 05. Database
     password: despair
     # -- `PG_ADMIN_USER`
     # @section -- 05. Database
     adminUsername: postgres
-    # -- `PG_ADMIN_PASSWORD`
+    # -- `PG_ADMIN_PASSWORD`, only with `auth: password`
     # @section -- 05. Database
     adminPassword: despair
     # -- Use external secret for database credentials.
-    # `PGUSER` and `PGPASSWORD` must be provided
+    # `PGUSER` and, with `auth: password`, `PGPASSWORD` must be provided
     # and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL`
     # @section -- 05. Database
     externalSecretName: ""
     # -- External secret for administrative database credentials,
-    # used for migrations: `PG_ADMIN_USER` and `PG_ADMIN_PASSWORD`
+    # used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD`
     # @section -- 05. Database
     externalAdminSecretName: ""
     # -- (object) TLS settings
@@ -411,7 +419,9 @@ database:
     resources: {}
     # @ignored
     podAnnotations: {}
-    # @ignored
+    # -- Migration job pod labels, in addition to the chart's own
+    # (the job doesn't use `podLabels`)
+    # @section -- 05. Database
     podLabels: {}
 
 # -- (object) Document lifecycle management

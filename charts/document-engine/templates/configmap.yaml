@@ -106,6 +106,12 @@ data:
 {{-     with .database }}
   PGDATABASE: {{ . | quote }}
 {{-     end }}
+{{-     if eq (include "document-engine.database.tokenAuth" $) "true" }}
+{{-       if not (and .tls.enabled .tls.verify .tls.hostVerify) }}
+{{-         fail (printf "database.postgres.auth=%s sends a sign-in token, so Document Engine only starts with verified TLS: set database.postgres.tls.enabled, tls.verify and tls.hostVerify to true" .auth) }}
+{{-       end }}
+  PGAUTH: {{ .auth | quote }}
+{{-     end }}
 {{-     if .tls.enabled }}
   PGSSL: "true"
   PGSSL_DISABLE_VERIFY: {{ not .tls.verify | quote }}
