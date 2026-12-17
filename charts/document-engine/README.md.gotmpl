@@ -202,7 +202,7 @@ The token comes from the pod's cloud identity. The migration job uses the same s
   * The container doesn't trust the Amazon RDS certificate authorities: put the [bundle for the database's region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) in `tls.trustBundle`, or mount it with `certificateTrust.customCertificates` and name it in `tls.trustFileName`.
 * `azure`:
   * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and label the pods with `azure.workload.identity/use: "true"` in `podLabels` and, with migration jobs, in `database.migrationJob.podLabels`.
-  * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or `PG_AZURE_*` variables for an identity of the database's own, with a client secret from a Secret through `extraEnvFrom`.
+  * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or `PG_AZURE_*` variables for an identity of the database's own, with any client secret from a Secret through `extraEnvFrom`.
 
 For the database setup and every variable, see the Document Engine [configuration options](https://www.nutrient.io/guides/document-engine/configuration/options/).
 
