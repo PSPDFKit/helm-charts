@@ -184,6 +184,19 @@ Object storage parameters
   {{- end -}}
 {{- end -}}
 
+{{/*
+Whether Document Engine signs in to PostgreSQL with a token. An unset
+database.postgres.auth, as `helm upgrade --reuse-values` from an older chart
+leaves it, means password.
+*/}}
+{{- define "document-engine.database.tokenAuth" -}}
+  {{- if has .Values.database.postgres.auth (list "azure" "aws") -}}
+    {{- true -}}
+  {{- else -}}
+    {{- false -}}
+  {{- end -}}
+{{- end -}}
+
 {{- define "document-engine.storage.azure.enabled" -}}
   {{- if or (eq .Values.assetStorage.backendType "azure")
             (and .Values.assetStorage.backendFallback.enabled
