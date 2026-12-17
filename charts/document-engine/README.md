@@ -92,6 +92,85 @@ However, the chart suggests generation of PostgreSQL Cluster custom resource pro
 
 CloudNativePG is not the only possible solution, and we recommend to also consider [StackGres](https://stackgres.io/), [Zalando Postgres Operator](https://github.com/zalando/postgres-operator).
 
+### Token sign-in to PostgreSQL
+
+With `database.postgres.auth` set to `azure` or `aws`, Document Engine 1.22.0 or later signs in to PostgreSQL with a token instead of a password:
+
+* `azure`: a Microsoft Entra access token, for Azure Database for PostgreSQL flexible server.
+* `aws`: an IAM authentication token, for Amazon RDS for PostgreSQL and Aurora PostgreSQL.
+
+In these modes the chart:
+
+* sets `PGAUTH`;
+* renders neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`. Document Engine stops at startup when a password reaches it, so keep both out of `externalSecretName` and `externalAdminSecretName` too;
+* fails to render unless `database.postgres.tls.enabled`, `tls.verify` and `tls.hostVerify` are all `true`, because Document Engine sends the token only to a server whose certificate it has checked.
+
+Document Engine signs in as `adminUsername` (`PG_ADMIN_USER`) when it is set, for migrations and at runtime, so set both `username` and `adminUsername` to the database role of the identity.
+
+The token comes from the pod's cloud identity. The migration job uses the same service account as the Document Engine pods.
+
+* `aws`:
+  * EKS IAM roles for service accounts: annotate the service account with the role (`eks.amazonaws.com/role-arn` in `serviceAccount.annotations`).
+  * EKS Pod Identity: associate the role with the chart's service account through EKS; no annotation is needed.
+  * Otherwise, the node's instance role, the S3 asset storage keys (`assetStorage.s3.accessKeyId`), or `PG_AWS_ACCESS_KEY_ID`, `PG_AWS_SECRET_ACCESS_KEY` and `PG_AWS_ROLE_ARN` in `extraEnvs` or `extraEnvFrom`.
+  * Set `PG_AWS_REGION` in `extraEnvs` when the pod's `AWS_REGION` is unset or names another region.
+  * Set `host` to the endpoint that RDS lists, since the token is signed for that host name.
+  * The container doesn't trust the Amazon RDS certificate authorities: put the [bundle for the database's region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) in `tls.trustBundle`, or mount it with `certificateTrust.customCertificates` and name it in `tls.trustFileName`.
+* `azure`:
+  * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and label the pods with `azure.workload.identity/use: "true"` in `podLabels` and, with migration jobs, in `database.migrationJob.podLabels`.
+  * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or `PG_AZURE_*` variables in `extraEnvs` or `extraEnvFrom` for an identity of the database's own.
+
+For the database setup and every variable, see the Document Engine [configuration options](https://www.nutrient.io/guides/document-engine/configuration/options/).
+
+Amazon RDS with IAM roles for service accounts:
+
+```yaml
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/document-engine
+certificateTrust:
+  customCertificates:
+    - name: rds
+      path: rds-ca.pem
+      configMap:
+        name: rds-ca
+        key: eu-west-1-bundle.pem
+extraEnvs:
+  - name: PG_AWS_REGION
+    value: eu-west-1
+database:
+  postgres:
+    auth: aws
+    host: document-engine.abcdefghijkl.eu-west-1.rds.amazonaws.com
+    username: document_engine
+    adminUsername: document_engine
+    tls:
+      enabled: true
+      trustFileName: rds-ca.pem
+```
+
+Azure Database for PostgreSQL with AKS workload identity:
+
+```yaml
+serviceAccount:
+  annotations:
+    azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+podLabels:
+  azure.workload.identity/use: "true"
+database:
+  postgres:
+    auth: azure
+    host: document-engine.postgres.database.azure.com
+    username: document-engine-identity
+    adminUsername: document-engine-identity
+    tls:
+      enabled: true
+  migrationJob:
+    enabled: true
+    podLabels:
+      azure.workload.identity/use: "true"
+```
+
 ## Object storage
 
 To offload the bulk of binary storage from the database,
@@ -480,291 +559,293 @@ Note:
 | [`database.connections`](./values.yaml#L340) | `DATABASE_CONNECTIONS` | `20` |
 | [`database.enabled`](./values.yaml#L334) | Persistent storage enabled | `true` |
 | [`database.engine`](./values.yaml#L337) | Database engine: only `postgres` is currently supported | `"postgres"` |
-| [`database.migrationJob`](./values.yaml#L404) | Database migration jobs. | [...](./values.yaml#L404) |
-| [`database.migrationJob.enabled`](./values.yaml#L407) | It `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container | `false` |
+| [`database.migrationJob`](./values.yaml#L412) | Database migration jobs. | [...](./values.yaml#L412) |
+| [`database.migrationJob.enabled`](./values.yaml#L415) | It `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container | `false` |
+| [`database.migrationJob.podLabels`](./values.yaml#L425) | Migration job pod labels, in addition to the chart's own (the job doesn't use `podLabels`) | `{}` |
 | [`database.postgres`](./values.yaml#L345) | PostgreSQL database settings | [...](./values.yaml#L345) |
-| [`database.postgres.adminPassword`](./values.yaml#L366) | `PG_ADMIN_PASSWORD` | `"despair"` |
-| [`database.postgres.adminUsername`](./values.yaml#L363) | `PG_ADMIN_USER` | `"postgres"` |
+| [`database.postgres.adminPassword`](./values.yaml#L374) | `PG_ADMIN_PASSWORD`, only with `auth: password` | `"despair"` |
+| [`database.postgres.adminUsername`](./values.yaml#L371) | `PG_ADMIN_USER` | `"postgres"` |
+| [`database.postgres.auth`](./values.yaml#L362) | How Document Engine signs in to PostgreSQL (`PGAUTH`): `password`, `azure` (a Microsoft Entra token, for Azure Database for PostgreSQL) or `aws` (an IAM token, for Amazon RDS and Aurora PostgreSQL). `azure` and `aws` render neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`, and need `tls.enabled`, `tls.verify` and `tls.hostVerify`. See [Token sign-in to PostgreSQL](#token-sign-in-to-postgresql) | `"password"` |
 | [`database.postgres.database`](./values.yaml#L354) | `PGDATABASE` | `"document-engine"` |
-| [`database.postgres.externalAdminSecretName`](./values.yaml#L375) | External secret for administrative database credentials, used for migrations: `PG_ADMIN_USER` and `PG_ADMIN_PASSWORD` | `""` |
-| [`database.postgres.externalSecretName`](./values.yaml#L371) | Use external secret for database credentials. `PGUSER` and `PGPASSWORD` must be provided and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL` | `""` |
+| [`database.postgres.externalAdminSecretName`](./values.yaml#L383) | External secret for administrative database credentials, used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD` | `""` |
+| [`database.postgres.externalSecretName`](./values.yaml#L379) | Use external secret for database credentials. `PGUSER` and, with `auth: password`, `PGPASSWORD` must be provided and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL` | `""` |
 | [`database.postgres.host`](./values.yaml#L348) | `PGHOST`, if not set, and `cloudNativePG.enabled`, will rely on the Cluster | `""` |
-| [`database.postgres.password`](./values.yaml#L360) | `PGPASSWORD` | `"despair"` |
+| [`database.postgres.password`](./values.yaml#L368) | `PGPASSWORD`, only with `auth: password` | `"despair"` |
 | [`database.postgres.port`](./values.yaml#L351) | `PGPORT` | `5432` |
-| [`database.postgres.tls`](./values.yaml#L380) | TLS settings | [...](./values.yaml#L380) |
-| [`database.postgres.tls.commonName`](./values.yaml#L393) | Common name for the certificate (`PGSSL_CERT_COMMON_NAME`), defaults to `PGHOST` value | `""` |
-| [`database.postgres.tls.enabled`](./values.yaml#L383) | Enable TLS (`PGSSL`) | `false` |
-| [`database.postgres.tls.hostVerify`](./values.yaml#L389) | Negated `PGSSL_DISABLE_HOSTNAME_VERIFY` | `true` |
-| [`database.postgres.tls.trustBundle`](./values.yaml#L397) | Trust bundle for PostgreSQL, sets `PGSSL_CA_CERTS`, mutually exclusive with `trustFileName` and takes precedence | `""` |
-| [`database.postgres.tls.trustFileName`](./values.yaml#L400) | Path from `certificateTrust.customCertificates`, wraps around `PGSSL_CA_CERT_PATH` | `""` |
-| [`database.postgres.tls.verify`](./values.yaml#L386) | Negated `PGSSL_DISABLE_VERIFY` | `true` |
-| [`database.postgres.username`](./values.yaml#L357) | `PGUSER` | `"postgres"` |
+| [`database.postgres.tls`](./values.yaml#L388) | TLS settings | [...](./values.yaml#L388) |
+| [`database.postgres.tls.commonName`](./values.yaml#L401) | Common name for the certificate (`PGSSL_CERT_COMMON_NAME`), defaults to `PGHOST` value | `""` |
+| [`database.postgres.tls.enabled`](./values.yaml#L391) | Enable TLS (`PGSSL`) | `false` |
+| [`database.postgres.tls.hostVerify`](./values.yaml#L397) | Negated `PGSSL_DISABLE_HOSTNAME_VERIFY` | `true` |
+| [`database.postgres.tls.trustBundle`](./values.yaml#L405) | Trust bundle for PostgreSQL, sets `PGSSL_CA_CERTS`, mutually exclusive with `trustFileName` and takes precedence | `""` |
+| [`database.postgres.tls.trustFileName`](./values.yaml#L408) | Path from `certificateTrust.customCertificates`, wraps around `PGSSL_CA_CERT_PATH` | `""` |
+| [`database.postgres.tls.verify`](./values.yaml#L394) | Negated `PGSSL_DISABLE_VERIFY` | `true` |
+| [`database.postgres.username`](./values.yaml#L365) | `PGUSER` | `"postgres"` |
 
 ### Document lifecycle
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`documentLifecycle`](./values.yaml#L420) | Document lifecycle management |  |
-| [`documentLifecycle.bulkDocumentDeletionEnabled`](./values.yaml#L423) | `ENABLE_BULK_DOCUMENT_DELETION`: enable `/api/async/delete_documents` API endpoint | `false` |
-| [`documentLifecycle.expirationJob`](./values.yaml#L427) | Regular job to remove documents from the database, requires `documentLifecycle.bulkDocumentDeletionEnabled` to be `true` | [...](./values.yaml#L427) |
-| [`documentLifecycle.expirationJob.deletionPrefix`](./values.yaml#L440) | Only delete documents with IDs beginning with this prefix. Leave empty to delete all documents matching the time filter. | `"ephemeral"` |
-| [`documentLifecycle.expirationJob.enabled`](./values.yaml#L430) | Enable the document expiration job | `false` |
-| [`documentLifecycle.expirationJob.keepHours`](./values.yaml#L436) | Documents TTL in hours | `24` |
-| [`documentLifecycle.expirationJob.schedule`](./values.yaml#L433) | Expiration job schedule in cron format | `"13 * * * *"` |
-| [`documentLifecycle.expirationJob.serviceAccountName`](./values.yaml#L451) | Service account name to specify for the expiration jobs | `""` |
+| [`documentLifecycle`](./values.yaml#L430) | Document lifecycle management |  |
+| [`documentLifecycle.bulkDocumentDeletionEnabled`](./values.yaml#L433) | `ENABLE_BULK_DOCUMENT_DELETION`: enable `/api/async/delete_documents` API endpoint | `false` |
+| [`documentLifecycle.expirationJob`](./values.yaml#L437) | Regular job to remove documents from the database, requires `documentLifecycle.bulkDocumentDeletionEnabled` to be `true` | [...](./values.yaml#L437) |
+| [`documentLifecycle.expirationJob.deletionPrefix`](./values.yaml#L450) | Only delete documents with IDs beginning with this prefix. Leave empty to delete all documents matching the time filter. | `"ephemeral"` |
+| [`documentLifecycle.expirationJob.enabled`](./values.yaml#L440) | Enable the document expiration job | `false` |
+| [`documentLifecycle.expirationJob.keepHours`](./values.yaml#L446) | Documents TTL in hours | `24` |
+| [`documentLifecycle.expirationJob.schedule`](./values.yaml#L443) | Expiration job schedule in cron format | `"13 * * * *"` |
+| [`documentLifecycle.expirationJob.serviceAccountName`](./values.yaml#L461) | Service account name to specify for the expiration jobs | `""` |
 
 ### Asset storage
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`assetStorage`](./values.yaml#L462) | Everything about storing and caching assets |  |
-| [`assetStorage.azure`](./values.yaml#L534) | Azure blob storage settings, in case `assetStorage.backendType` is set to `azure` | [...](./values.yaml#L534) |
-| [`assetStorage.azure.container`](./values.yaml#L545) | `AZURE_STORAGE_DEFAULT_CONTAINER` | `""` |
-| [`assetStorage.backendFallback`](./values.yaml#L481) | Asset storage fallback settings | [...](./values.yaml#L481) |
-| [`assetStorage.backendFallback.enabled`](./values.yaml#L484) | `ENABLE_ASSET_STORAGE_FALLBACK` | `false` |
-| [`assetStorage.backendFallback.enabledAzure`](./values.yaml#L493) | `ENABLE_ASSET_STORAGE_FALLBACK_AZURE` | `false` |
-| [`assetStorage.backendFallback.enabledPostgres`](./values.yaml#L487) | `ENABLE_ASSET_STORAGE_FALLBACK_POSTGRES` | `false` |
-| [`assetStorage.backendFallback.enabledS3`](./values.yaml#L490) | `ENABLE_ASSET_STORAGE_FALLBACK_S3` | `false` |
-| [`assetStorage.backendType`](./values.yaml#L474) | Asset storage backend is only available if `database.enabled` is `true` Sets `ASSET_STORAGE_BACKEND`: `built-in`, `s3` or `azure` | `"built-in"` |
-| [`assetStorage.fileUploadTimeoutSeconds`](./values.yaml#L477) | `FILE_UPLOAD_TIMEOUT_MS` in seconds | `30` |
-| [`assetStorage.localCacheSizeMegabytes`](./values.yaml#L466) | Sets local asset storage value in megabytes Results in `ASSET_STORAGE_CACHE_SIZE` (in bytes) | `2000` |
-| [`assetStorage.localCacheTimeoutSeconds`](./values.yaml#L470) | Sets local asset storage cache timeout in seconds Results in `ASSET_STORAGE_CACHE_TIMEOUT` (in milliseconds) | `5` |
-| [`assetStorage.redis`](./values.yaml#L563) | Redis settings for caching and prerendering | [...](./values.yaml#L563) |
-| [`assetStorage.redis.database`](./values.yaml#L581) | `REDIS_DATABASE` | `""` |
-| [`assetStorage.redis.enabled`](./values.yaml#L566) | `USE_REDIS_CACHE` | `false` |
-| [`assetStorage.redis.externalSecretName`](./values.yaml#L618) | External secret name. Must contain `REDIS_USERNAME` and `REDIS_PASSWORD` if they are needed, and _may_ set other values | `""` |
-| [`assetStorage.redis.host`](./values.yaml#L575) | `REDIS_HOST` | `"{{ .Release.Name }}-redis-master"` |
-| [`assetStorage.redis.password`](./values.yaml#L607) | `REDIS_PASSWORD` | `""` |
-| [`assetStorage.redis.port`](./values.yaml#L578) | `REDIS_PORT` | `6379` |
-| [`assetStorage.redis.sentinel`](./values.yaml#L586) | Redis Sentinel | [...](./values.yaml#L586) |
-| [`assetStorage.redis.tls`](./values.yaml#L611) | TLS settings |  |
-| [`assetStorage.redis.tls.enabled`](./values.yaml#L614) | Enable TLS (`REDIS_SSL`) | `false` |
-| [`assetStorage.redis.ttlSeconds`](./values.yaml#L572) | `REDIS_TTL` Time to live in seconds | `86400` |
-| [`assetStorage.redis.useTtl`](./values.yaml#L569) | `USE_REDIS_TTL_FOR_PRERENDERING` | `true` |
-| [`assetStorage.redis.username`](./values.yaml#L604) | `REDIS_USERNAME` | `""` |
-| [`assetStorage.s3`](./values.yaml#L497) | S3 backend storage settings, in case `assetStorage.backendType` is set to `s3 | [...](./values.yaml#L497) |
-| [`assetStorage.s3.bucket`](./values.yaml#L508) | `ASSET_STORAGE_S3_BUCKET` | `"document-engine-assets"` |
-| [`assetStorage.s3.region`](./values.yaml#L511) | `ASSET_STORAGE_S3_REGION` | `"us-east-1"` |
+| [`assetStorage`](./values.yaml#L472) | Everything about storing and caching assets |  |
+| [`assetStorage.azure`](./values.yaml#L544) | Azure blob storage settings, in case `assetStorage.backendType` is set to `azure` | [...](./values.yaml#L544) |
+| [`assetStorage.azure.container`](./values.yaml#L555) | `AZURE_STORAGE_DEFAULT_CONTAINER` | `""` |
+| [`assetStorage.backendFallback`](./values.yaml#L491) | Asset storage fallback settings | [...](./values.yaml#L491) |
+| [`assetStorage.backendFallback.enabled`](./values.yaml#L494) | `ENABLE_ASSET_STORAGE_FALLBACK` | `false` |
+| [`assetStorage.backendFallback.enabledAzure`](./values.yaml#L503) | `ENABLE_ASSET_STORAGE_FALLBACK_AZURE` | `false` |
+| [`assetStorage.backendFallback.enabledPostgres`](./values.yaml#L497) | `ENABLE_ASSET_STORAGE_FALLBACK_POSTGRES` | `false` |
+| [`assetStorage.backendFallback.enabledS3`](./values.yaml#L500) | `ENABLE_ASSET_STORAGE_FALLBACK_S3` | `false` |
+| [`assetStorage.backendType`](./values.yaml#L484) | Asset storage backend is only available if `database.enabled` is `true` Sets `ASSET_STORAGE_BACKEND`: `built-in`, `s3` or `azure` | `"built-in"` |
+| [`assetStorage.fileUploadTimeoutSeconds`](./values.yaml#L487) | `FILE_UPLOAD_TIMEOUT_MS` in seconds | `30` |
+| [`assetStorage.localCacheSizeMegabytes`](./values.yaml#L476) | Sets local asset storage value in megabytes Results in `ASSET_STORAGE_CACHE_SIZE` (in bytes) | `2000` |
+| [`assetStorage.localCacheTimeoutSeconds`](./values.yaml#L480) | Sets local asset storage cache timeout in seconds Results in `ASSET_STORAGE_CACHE_TIMEOUT` (in milliseconds) | `5` |
+| [`assetStorage.redis`](./values.yaml#L573) | Redis settings for caching and prerendering | [...](./values.yaml#L573) |
+| [`assetStorage.redis.database`](./values.yaml#L591) | `REDIS_DATABASE` | `""` |
+| [`assetStorage.redis.enabled`](./values.yaml#L576) | `USE_REDIS_CACHE` | `false` |
+| [`assetStorage.redis.externalSecretName`](./values.yaml#L628) | External secret name. Must contain `REDIS_USERNAME` and `REDIS_PASSWORD` if they are needed, and _may_ set other values | `""` |
+| [`assetStorage.redis.host`](./values.yaml#L585) | `REDIS_HOST` | `"{{ .Release.Name }}-redis-master"` |
+| [`assetStorage.redis.password`](./values.yaml#L617) | `REDIS_PASSWORD` | `""` |
+| [`assetStorage.redis.port`](./values.yaml#L588) | `REDIS_PORT` | `6379` |
+| [`assetStorage.redis.sentinel`](./values.yaml#L596) | Redis Sentinel | [...](./values.yaml#L596) |
+| [`assetStorage.redis.tls`](./values.yaml#L621) | TLS settings |  |
+| [`assetStorage.redis.tls.enabled`](./values.yaml#L624) | Enable TLS (`REDIS_SSL`) | `false` |
+| [`assetStorage.redis.ttlSeconds`](./values.yaml#L582) | `REDIS_TTL` Time to live in seconds | `86400` |
+| [`assetStorage.redis.useTtl`](./values.yaml#L579) | `USE_REDIS_TTL_FOR_PRERENDERING` | `true` |
+| [`assetStorage.redis.username`](./values.yaml#L614) | `REDIS_USERNAME` | `""` |
+| [`assetStorage.s3`](./values.yaml#L507) | S3 backend storage settings, in case `assetStorage.backendType` is set to `s3 | [...](./values.yaml#L507) |
+| [`assetStorage.s3.bucket`](./values.yaml#L518) | `ASSET_STORAGE_S3_BUCKET` | `"document-engine-assets"` |
+| [`assetStorage.s3.region`](./values.yaml#L521) | `ASSET_STORAGE_S3_REGION` | `"us-east-1"` |
 
 ### Statefulness
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`persistence`](./values.yaml#L636) | Persistent storage settings for StatefulSet pods. Only used when `workloadType` is `StatefulSet`. | [...](./values.yaml#L636) |
-| [`persistence.accessModes`](./values.yaml#L642) | PVC access modes | `["ReadWriteOnce"]` |
-| [`persistence.annotations`](./values.yaml#L652) | Annotations for each PVC | `{}` |
-| [`persistence.mountPath`](./values.yaml#L649) | Mount path inside the container | `"/srv/pspdfkit/assets"` |
-| [`persistence.selectorLabels`](./values.yaml#L655) | Selector labels for PVCs | `{}` |
-| [`persistence.size`](./values.yaml#L646) | PVC storage size | `"10Gi"` |
-| [`persistence.storageClassName`](./values.yaml#L639) | Storage class for PVCs. Empty string uses cluster default. | `"standard"` |
-| [`podManagementPolicy`](./values.yaml#L630) | Pod management policy for StatefulSet: `OrderedReady` or `Parallel`. Only used when `workloadType` is `StatefulSet`. | `"OrderedReady"` |
-| [`workloadType`](./values.yaml#L625) | Workload type: `Deployment` or `StatefulSet`. When `StatefulSet`, persistent storage is provisioned per pod via volumeClaimTemplates. **Note:** Switching an existing release from Deployment to StatefulSet requires deleting the existing Deployment first, as Kubernetes cannot change a resource kind in-place. | `"Deployment"` |
+| [`persistence`](./values.yaml#L646) | Persistent storage settings for StatefulSet pods. Only used when `workloadType` is `StatefulSet`. | [...](./values.yaml#L646) |
+| [`persistence.accessModes`](./values.yaml#L652) | PVC access modes | `["ReadWriteOnce"]` |
+| [`persistence.annotations`](./values.yaml#L662) | Annotations for each PVC | `{}` |
+| [`persistence.mountPath`](./values.yaml#L659) | Mount path inside the container | `"/srv/pspdfkit/assets"` |
+| [`persistence.selectorLabels`](./values.yaml#L665) | Selector labels for PVCs | `{}` |
+| [`persistence.size`](./values.yaml#L656) | PVC storage size | `"10Gi"` |
+| [`persistence.storageClassName`](./values.yaml#L649) | Storage class for PVCs. Empty string uses cluster default. | `"standard"` |
+| [`podManagementPolicy`](./values.yaml#L640) | Pod management policy for StatefulSet: `OrderedReady` or `Parallel`. Only used when `workloadType` is `StatefulSet`. | `"OrderedReady"` |
+| [`workloadType`](./values.yaml#L635) | Workload type: `Deployment` or `StatefulSet`. When `StatefulSet`, persistent storage is provisioned per pod via volumeClaimTemplates. **Note:** Switching an existing release from Deployment to StatefulSet requires deleting the existing Deployment first, as Kubernetes cannot change a resource kind in-place. | `"Deployment"` |
 
 ### Digital signatures
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`documentSigningService`](./values.yaml#L660) | Signing service parameters |  |
-| [`documentSigningService.cadesLevel`](./values.yaml#L686) | `DIGITAL_SIGNATURE_CADES_LEVEL` | `"b-lt"` |
-| [`documentSigningService.certificateCheckTime`](./values.yaml#L689) | `DIGITAL_SIGNATURE_CERTIFICATE_CHECK_TIME` | `"current_time"` |
-| [`documentSigningService.defaultSignatureLocation`](./values.yaml#L680) | `DEFAULT_SIGNATURE_LOCATION` | `"Head Quarters"` |
-| [`documentSigningService.defaultSignatureReason`](./values.yaml#L676) | `DEFAULT_SIGNATURE_REASON` | `"approved"` |
-| [`documentSigningService.defaultSignerName`](./values.yaml#L672) | `DEFAULT_SIGNER_NAME` | `"John Doe"` |
-| [`documentSigningService.enabled`](./values.yaml#L663) | Enable signing service integration | `false` |
-| [`documentSigningService.hashAlgorithm`](./values.yaml#L683) | `DIGITAL_SIGNATURE_HASH_ALGORITHM` | `"sha512"` |
-| [`documentSigningService.timeoutSeconds`](./values.yaml#L669) | `SIGNING_SERVICE_TIMEOUT` in seconds | `10` |
-| [`documentSigningService.timestampAuthority`](./values.yaml#L693) | Timestamp Authority (TSA) settings | [...](./values.yaml#L693) |
-| [`documentSigningService.timestampAuthority.url`](./values.yaml#L696) | `TIMESTAMP_AUTHORITY_URL` | `"https://freetsa.org/"` |
-| [`documentSigningService.url`](./values.yaml#L666) | `SIGNING_SERVICE_URL` | `"https://signing-thing.local/sign"` |
+| [`documentSigningService`](./values.yaml#L670) | Signing service parameters |  |
+| [`documentSigningService.cadesLevel`](./values.yaml#L696) | `DIGITAL_SIGNATURE_CADES_LEVEL` | `"b-lt"` |
+| [`documentSigningService.certificateCheckTime`](./values.yaml#L699) | `DIGITAL_SIGNATURE_CERTIFICATE_CHECK_TIME` | `"current_time"` |
+| [`documentSigningService.defaultSignatureLocation`](./values.yaml#L690) | `DEFAULT_SIGNATURE_LOCATION` | `"Head Quarters"` |
+| [`documentSigningService.defaultSignatureReason`](./values.yaml#L686) | `DEFAULT_SIGNATURE_REASON` | `"approved"` |
+| [`documentSigningService.defaultSignerName`](./values.yaml#L682) | `DEFAULT_SIGNER_NAME` | `"John Doe"` |
+| [`documentSigningService.enabled`](./values.yaml#L673) | Enable signing service integration | `false` |
+| [`documentSigningService.hashAlgorithm`](./values.yaml#L693) | `DIGITAL_SIGNATURE_HASH_ALGORITHM` | `"sha512"` |
+| [`documentSigningService.timeoutSeconds`](./values.yaml#L679) | `SIGNING_SERVICE_TIMEOUT` in seconds | `10` |
+| [`documentSigningService.timestampAuthority`](./values.yaml#L703) | Timestamp Authority (TSA) settings | [...](./values.yaml#L703) |
+| [`documentSigningService.timestampAuthority.url`](./values.yaml#L706) | `TIMESTAMP_AUTHORITY_URL` | `"https://freetsa.org/"` |
+| [`documentSigningService.url`](./values.yaml#L676) | `SIGNING_SERVICE_URL` | `"https://signing-thing.local/sign"` |
 
 ### Document conversion
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`documentConversion`](./values.yaml#L709) | Document conversion parameters |  |
-| [`documentConversion.spreadsheetMaxContentHeightMm`](./values.yaml#L713) | Maximal spreadsheet content height in millimetres (`SPREADSHEET_MAX_CONTENT_HEIGHT_MM`). Defaults to `0` for unlimited height. | `0` |
-| [`documentConversion.spreadsheetMaxContentWidthMm`](./values.yaml#L717) | Maximal spreadsheet content width in millimetres (`SPREADSHEET_MAX_CONTENT_WIDTH_MM`). Defaults to `0` for unlimited width. | `0` |
+| [`documentConversion`](./values.yaml#L719) | Document conversion parameters |  |
+| [`documentConversion.spreadsheetMaxContentHeightMm`](./values.yaml#L723) | Maximal spreadsheet content height in millimetres (`SPREADSHEET_MAX_CONTENT_HEIGHT_MM`). Defaults to `0` for unlimited height. | `0` |
+| [`documentConversion.spreadsheetMaxContentWidthMm`](./values.yaml#L727) | Maximal spreadsheet content width in millimetres (`SPREADSHEET_MAX_CONTENT_WIDTH_MM`). Defaults to `0` for unlimited width. | `0` |
 
 ### Clustering
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`clustering`](./values.yaml#L722) | Clustering settings |  |
-| [`clustering.enabled`](./values.yaml#L725) | `CLUSTERING_ENABLED`, enable clustering, only works when `replicaCount` is greater than 1 | `false` |
-| [`clustering.method`](./values.yaml#L728) | `CLUSTERING_METHOD`, only `kubernetes_dns` is currently supported | `"kubernetes_dns"` |
+| [`clustering`](./values.yaml#L732) | Clustering settings |  |
+| [`clustering.enabled`](./values.yaml#L735) | `CLUSTERING_ENABLED`, enable clustering, only works when `replicaCount` is greater than 1 | `false` |
+| [`clustering.method`](./values.yaml#L738) | `CLUSTERING_METHOD`, only `kubernetes_dns` is currently supported | `"kubernetes_dns"` |
 
 ### Dashboard
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`dashboard`](./values.yaml#L739) | Document Engine Dashboard settings |  |
-| [`dashboard.auth`](./values.yaml#L759) | Dashboard authentication | [...](./values.yaml#L759) |
-| [`dashboard.auth.externalSecret`](./values.yaml#L769) | Use an external secret for dashboard credentials | [...](./values.yaml#L769) |
-| [`dashboard.auth.externalSecret.name`](./values.yaml#L772) | External secret name | `""` |
-| [`dashboard.auth.externalSecret.passwordKey`](./values.yaml#L778) | Secret key name for the password | `"DASHBOARD_PASSWORD"` |
-| [`dashboard.auth.externalSecret.usernameKey`](./values.yaml#L775) | Secret key name for the username | `"DASHBOARD_USERNAME"` |
-| [`dashboard.auth.password`](./values.yaml#L765) | `DASHBOARD_PASSWORD` — will generate a random password if not set | `""` |
-| [`dashboard.auth.username`](./values.yaml#L762) | `DASHBOARD_USERNAME` | `"admin"` |
-| [`dashboard.enabled`](./values.yaml#L742) | Enable dashboard | `true` |
-| [`dashboard.rateLimitingEnabled`](./values.yaml#L747) | `DASHBOARD_RATE_LIMITING_ENABLED` — enables rate limiting for dashboard authentication to prevent brute force attacks. When enabled, failed authentication attempts are tracked per IP address. | `true` |
-| [`dashboard.rateLimitingMaxRequests`](./values.yaml#L751) | `DASHBOARD_RATE_LIMITING_MAX_REQUESTS` — maximum number of failed authentication attempts allowed per IP address within the time window before blocking. | `5` |
-| [`dashboard.rateLimitingWindowMs`](./values.yaml#L755) | `DASHBOARD_RATE_LIMITING_WINDOW_MS` — time window in milliseconds for tracking failed authentication attempts. After this period, the counter resets. | `60000` |
+| [`dashboard`](./values.yaml#L749) | Document Engine Dashboard settings |  |
+| [`dashboard.auth`](./values.yaml#L769) | Dashboard authentication | [...](./values.yaml#L769) |
+| [`dashboard.auth.externalSecret`](./values.yaml#L779) | Use an external secret for dashboard credentials | [...](./values.yaml#L779) |
+| [`dashboard.auth.externalSecret.name`](./values.yaml#L782) | External secret name | `""` |
+| [`dashboard.auth.externalSecret.passwordKey`](./values.yaml#L788) | Secret key name for the password | `"DASHBOARD_PASSWORD"` |
+| [`dashboard.auth.externalSecret.usernameKey`](./values.yaml#L785) | Secret key name for the username | `"DASHBOARD_USERNAME"` |
+| [`dashboard.auth.password`](./values.yaml#L775) | `DASHBOARD_PASSWORD` — will generate a random password if not set | `""` |
+| [`dashboard.auth.username`](./values.yaml#L772) | `DASHBOARD_USERNAME` | `"admin"` |
+| [`dashboard.enabled`](./values.yaml#L752) | Enable dashboard | `true` |
+| [`dashboard.rateLimitingEnabled`](./values.yaml#L757) | `DASHBOARD_RATE_LIMITING_ENABLED` — enables rate limiting for dashboard authentication to prevent brute force attacks. When enabled, failed authentication attempts are tracked per IP address. | `true` |
+| [`dashboard.rateLimitingMaxRequests`](./values.yaml#L761) | `DASHBOARD_RATE_LIMITING_MAX_REQUESTS` — maximum number of failed authentication attempts allowed per IP address within the time window before blocking. | `5` |
+| [`dashboard.rateLimitingWindowMs`](./values.yaml#L765) | `DASHBOARD_RATE_LIMITING_WINDOW_MS` — time window in milliseconds for tracking failed authentication attempts. After this period, the counter resets. | `60000` |
 
 ### Environment
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`extraEnvFrom`](./values.yaml#L974) | Extra environment variables from resources | `[]` |
-| [`extraEnvs`](./values.yaml#L971) | Extra environment variables | `[]` |
-| [`extraVolumeMounts`](./values.yaml#L980) | Additional volume mounts for Document Engine container | `[]` |
-| [`extraVolumes`](./values.yaml#L977) | Additional volumes | `[]` |
-| [`image`](./values.yaml#L930) | Image settings. If `image.tag` is empty, the chart uses the `nutrient.io/image-tag` annotation in `Chart.yaml`, else the chart `appVersion`. `helm show chart` shows both. | [...](./values.yaml#L930) |
-| [`imagePullSecrets`](./values.yaml#L938) | Pull secrets | `[]` |
-| [`initContainers`](./values.yaml#L986) | Init containers | `[]` |
-| [`podSecurityContext`](./values.yaml#L957) | Pod security context | `{"fsGroup":999}` |
-| [`securityContext`](./values.yaml#L961) | Security context | `{}` |
-| [`serviceAccount`](./values.yaml#L950) | ServiceAccount | [...](./values.yaml#L950) |
-| [`sidecars`](./values.yaml#L983) | Additional containers | `[]` |
+| [`extraEnvFrom`](./values.yaml#L984) | Extra environment variables from resources | `[]` |
+| [`extraEnvs`](./values.yaml#L981) | Extra environment variables | `[]` |
+| [`extraVolumeMounts`](./values.yaml#L990) | Additional volume mounts for Document Engine container | `[]` |
+| [`extraVolumes`](./values.yaml#L987) | Additional volumes | `[]` |
+| [`image`](./values.yaml#L940) | Image settings. If `image.tag` is empty, the chart uses the `nutrient.io/image-tag` annotation in `Chart.yaml`, else the chart `appVersion`. `helm show chart` shows both. | [...](./values.yaml#L940) |
+| [`imagePullSecrets`](./values.yaml#L948) | Pull secrets | `[]` |
+| [`initContainers`](./values.yaml#L996) | Init containers | `[]` |
+| [`podSecurityContext`](./values.yaml#L967) | Pod security context | `{"fsGroup":999}` |
+| [`securityContext`](./values.yaml#L971) | Security context | `{}` |
+| [`serviceAccount`](./values.yaml#L960) | ServiceAccount | [...](./values.yaml#L960) |
+| [`sidecars`](./values.yaml#L993) | Additional containers | `[]` |
 
 ### Metadata
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`deploymentAnnotations`](./values.yaml#L996) | Workload annotations (`Deployment`/`StatefulSet`) | `{}` |
-| [`deploymentExtraSelectorLabels`](./values.yaml#L1001) | Additional selector labels for the workload (`Deployment`/`StatefulSet`) **Note:** Kubernetes selectors are immutable. Changing this value after first install may require recreating the workload. | `{}` |
-| [`fullnameOverride`](./values.yaml#L945) | Release full name override | `""` |
-| [`nameOverride`](./values.yaml#L942) | Release name override | `""` |
-| [`podAnnotations`](./values.yaml#L993) | Pod annotations | `{}` |
-| [`podLabels`](./values.yaml#L990) | Pod labels | `{}` |
+| [`deploymentAnnotations`](./values.yaml#L1006) | Workload annotations (`Deployment`/`StatefulSet`) | `{}` |
+| [`deploymentExtraSelectorLabels`](./values.yaml#L1011) | Additional selector labels for the workload (`Deployment`/`StatefulSet`) **Note:** Kubernetes selectors are immutable. Changing this value after first install may require recreating the workload. | `{}` |
+| [`fullnameOverride`](./values.yaml#L955) | Release full name override | `""` |
+| [`nameOverride`](./values.yaml#L952) | Release name override | `""` |
+| [`podAnnotations`](./values.yaml#L1003) | Pod annotations | `{}` |
+| [`podLabels`](./values.yaml#L1000) | Pod labels | `{}` |
 
 ### Networking
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`envoySidecar`](./values.yaml#L1170) | Envoy sidecar for consistent hashing by document ID | [...](./values.yaml#L1170) |
-| [`envoySidecar.adminPort`](./values.yaml#L1186) | Admin port for Envoy | `9901` |
-| [`envoySidecar.enabled`](./values.yaml#L1173) | Enable Envoy sidecar for consistent hashing | `false` |
-| [`envoySidecar.healthCheck`](./values.yaml#L1190) | Health check configuration for upstream cluster | [...](./values.yaml#L1190) |
-| [`envoySidecar.healthCheck.healthyThreshold`](./values.yaml#L1202) | Healthy threshold | `2` |
-| [`envoySidecar.healthCheck.interval`](./values.yaml#L1196) | Health check interval | `"10s"` |
-| [`envoySidecar.healthCheck.timeout`](./values.yaml#L1193) | Health check timeout | `"5s"` |
-| [`envoySidecar.healthCheck.unhealthyThreshold`](./values.yaml#L1199) | Unhealthy threshold | `2` |
-| [`envoySidecar.image`](./values.yaml#L1177) | Envoy sidecar image configuration | [...](./values.yaml#L1177) |
-| [`envoySidecar.port`](./values.yaml#L1183) | Port where Envoy sidecar listens | `8080` |
-| [`envoySidecar.resources`](./values.yaml#L1206) | Resource limits for Envoy sidecar | [...](./values.yaml#L1206) |
-| [`extraIngresses`](./values.yaml#L1061) | Additional ingresses, e.g. for the dashboard | [...](./values.yaml#L1061) |
-| [`gateway`](./values.yaml#L1077) | Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) | [...](./values.yaml#L1077) |
-| [`gateway.annotations`](./values.yaml#L1083) | Annotations for the HTTPRoute resource | `{}` |
-| [`gateway.enabled`](./values.yaml#L1080) | Enable Gateway API HTTPRoute | `false` |
-| [`gateway.extraHTTPRoutes`](./values.yaml#L1151) | Additional HTTPRoutes, e.g. for the dashboard | [...](./values.yaml#L1151) |
-| [`gateway.gateway`](./values.yaml#L1113) | Optional [Gateway](https://gateway-api.sigs.k8s.io/api-types/gateway/) resource. Most clusters have Gateways managed by platform teams; enable this only if you want the chart to create one. | [...](./values.yaml#L1113) |
-| [`gateway.gateway.addresses`](./values.yaml#L1146) | Gateway [addresses](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayAddress) | `[]` |
-| [`gateway.gateway.annotations`](./values.yaml#L1122) | Annotations for the Gateway resource | `{}` |
-| [`gateway.gateway.enabled`](./values.yaml#L1116) | Create a Gateway resource | `false` |
-| [`gateway.gateway.gatewayClassName`](./values.yaml#L1119) | GatewayClass name (e.g. `amazon-vpc-lattice`, or a custom ALB class) | `""` |
-| [`gateway.gateway.infrastructure`](./values.yaml#L1139) | [Infrastructure](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayInfrastructure) parameters, e.g. `parametersRef` for AWS Load Balancer Controller | `{}` |
-| [`gateway.gateway.labels`](./values.yaml#L1125) | Labels for the Gateway resource | `{}` |
-| [`gateway.gateway.listeners`](./values.yaml#L1128) | Gateway [listeners](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.Listener) | `[]` |
-| [`gateway.hostnames`](./values.yaml#L1097) | Hostnames for the HTTPRoute | `[]` |
-| [`gateway.labels`](./values.yaml#L1086) | Labels for the HTTPRoute resource | `{}` |
-| [`gateway.parentRefs`](./values.yaml#L1091) | References to Gateway resources this route attaches to. When `gateway.gateway.enabled` is true and this is empty, the chart-created Gateway is used automatically. See [ParentRef](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.ParentReference) | `[]` |
-| [`gateway.rules`](./values.yaml#L1103) | HTTP routing rules. When empty, a default catch-all rule routing to the chart service is created. When rules are provided without `backendRefs`, the chart service is used as the default backend. | `[]` |
-| [`ingress`](./values.yaml#L1026) | Ingress | [...](./values.yaml#L1026) |
-| [`ingress.annotations`](./values.yaml#L1035) | Ingress annotations | `{}` |
-| [`ingress.className`](./values.yaml#L1032) | Ingress class name | `""` |
-| [`ingress.enabled`](./values.yaml#L1029) | Enable ingress | `false` |
-| [`ingress.hosts`](./values.yaml#L1038) | Hosts | `[]` |
-| [`ingress.tls`](./values.yaml#L1052) | Ingress TLS section | `[]` |
-| [`networkPolicy`](./values.yaml#L1218) | [Network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) | [...](./values.yaml#L1218) |
-| [`networkPolicy.allowExternal`](./values.yaml#L1226) | Allow access from anywhere | `true` |
-| [`networkPolicy.allowExternalEgress`](./values.yaml#L1250) | Allow the pod to access any range of port and all destinations. | `true` |
-| [`networkPolicy.enabled`](./values.yaml#L1221) | Enable network policy | `true` |
-| [`networkPolicy.extraEgress`](./values.yaml#L1253) | Extra egress rules | `[]` |
-| [`networkPolicy.extraIngress`](./values.yaml#L1229) | Additional ingress rules | `[]` |
-| [`networkPolicy.ingressMatchSelectorLabels`](./values.yaml#L1244) | Allow traffic from other namespaces | `[]` |
-| [`service`](./values.yaml#L1006) | Service | [...](./values.yaml#L1006) |
-| [`service.annotations`](./values.yaml#L1015) | Service annotations | `{}` |
-| [`service.internalTrafficPolicy`](./values.yaml#L1018) | Service internal traffic policy | `"Cluster"` |
-| [`service.port`](./values.yaml#L1012) | Service port — see also `config.port` | `5000` |
-| [`service.trafficDistribution`](./values.yaml#L1021) | Service [traffic distribution policy](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution) | `nil` |
-| [`service.type`](./values.yaml#L1009) | Service type | `"ClusterIP"` |
+| [`envoySidecar`](./values.yaml#L1180) | Envoy sidecar for consistent hashing by document ID | [...](./values.yaml#L1180) |
+| [`envoySidecar.adminPort`](./values.yaml#L1196) | Admin port for Envoy | `9901` |
+| [`envoySidecar.enabled`](./values.yaml#L1183) | Enable Envoy sidecar for consistent hashing | `false` |
+| [`envoySidecar.healthCheck`](./values.yaml#L1200) | Health check configuration for upstream cluster | [...](./values.yaml#L1200) |
+| [`envoySidecar.healthCheck.healthyThreshold`](./values.yaml#L1212) | Healthy threshold | `2` |
+| [`envoySidecar.healthCheck.interval`](./values.yaml#L1206) | Health check interval | `"10s"` |
+| [`envoySidecar.healthCheck.timeout`](./values.yaml#L1203) | Health check timeout | `"5s"` |
+| [`envoySidecar.healthCheck.unhealthyThreshold`](./values.yaml#L1209) | Unhealthy threshold | `2` |
+| [`envoySidecar.image`](./values.yaml#L1187) | Envoy sidecar image configuration | [...](./values.yaml#L1187) |
+| [`envoySidecar.port`](./values.yaml#L1193) | Port where Envoy sidecar listens | `8080` |
+| [`envoySidecar.resources`](./values.yaml#L1216) | Resource limits for Envoy sidecar | [...](./values.yaml#L1216) |
+| [`extraIngresses`](./values.yaml#L1071) | Additional ingresses, e.g. for the dashboard | [...](./values.yaml#L1071) |
+| [`gateway`](./values.yaml#L1087) | Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) | [...](./values.yaml#L1087) |
+| [`gateway.annotations`](./values.yaml#L1093) | Annotations for the HTTPRoute resource | `{}` |
+| [`gateway.enabled`](./values.yaml#L1090) | Enable Gateway API HTTPRoute | `false` |
+| [`gateway.extraHTTPRoutes`](./values.yaml#L1161) | Additional HTTPRoutes, e.g. for the dashboard | [...](./values.yaml#L1161) |
+| [`gateway.gateway`](./values.yaml#L1123) | Optional [Gateway](https://gateway-api.sigs.k8s.io/api-types/gateway/) resource. Most clusters have Gateways managed by platform teams; enable this only if you want the chart to create one. | [...](./values.yaml#L1123) |
+| [`gateway.gateway.addresses`](./values.yaml#L1156) | Gateway [addresses](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayAddress) | `[]` |
+| [`gateway.gateway.annotations`](./values.yaml#L1132) | Annotations for the Gateway resource | `{}` |
+| [`gateway.gateway.enabled`](./values.yaml#L1126) | Create a Gateway resource | `false` |
+| [`gateway.gateway.gatewayClassName`](./values.yaml#L1129) | GatewayClass name (e.g. `amazon-vpc-lattice`, or a custom ALB class) | `""` |
+| [`gateway.gateway.infrastructure`](./values.yaml#L1149) | [Infrastructure](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayInfrastructure) parameters, e.g. `parametersRef` for AWS Load Balancer Controller | `{}` |
+| [`gateway.gateway.labels`](./values.yaml#L1135) | Labels for the Gateway resource | `{}` |
+| [`gateway.gateway.listeners`](./values.yaml#L1138) | Gateway [listeners](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.Listener) | `[]` |
+| [`gateway.hostnames`](./values.yaml#L1107) | Hostnames for the HTTPRoute | `[]` |
+| [`gateway.labels`](./values.yaml#L1096) | Labels for the HTTPRoute resource | `{}` |
+| [`gateway.parentRefs`](./values.yaml#L1101) | References to Gateway resources this route attaches to. When `gateway.gateway.enabled` is true and this is empty, the chart-created Gateway is used automatically. See [ParentRef](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.ParentReference) | `[]` |
+| [`gateway.rules`](./values.yaml#L1113) | HTTP routing rules. When empty, a default catch-all rule routing to the chart service is created. When rules are provided without `backendRefs`, the chart service is used as the default backend. | `[]` |
+| [`ingress`](./values.yaml#L1036) | Ingress | [...](./values.yaml#L1036) |
+| [`ingress.annotations`](./values.yaml#L1045) | Ingress annotations | `{}` |
+| [`ingress.className`](./values.yaml#L1042) | Ingress class name | `""` |
+| [`ingress.enabled`](./values.yaml#L1039) | Enable ingress | `false` |
+| [`ingress.hosts`](./values.yaml#L1048) | Hosts | `[]` |
+| [`ingress.tls`](./values.yaml#L1062) | Ingress TLS section | `[]` |
+| [`networkPolicy`](./values.yaml#L1228) | [Network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) | [...](./values.yaml#L1228) |
+| [`networkPolicy.allowExternal`](./values.yaml#L1236) | Allow access from anywhere | `true` |
+| [`networkPolicy.allowExternalEgress`](./values.yaml#L1260) | Allow the pod to access any range of port and all destinations. | `true` |
+| [`networkPolicy.enabled`](./values.yaml#L1231) | Enable network policy | `true` |
+| [`networkPolicy.extraEgress`](./values.yaml#L1263) | Extra egress rules | `[]` |
+| [`networkPolicy.extraIngress`](./values.yaml#L1239) | Additional ingress rules | `[]` |
+| [`networkPolicy.ingressMatchSelectorLabels`](./values.yaml#L1254) | Allow traffic from other namespaces | `[]` |
+| [`service`](./values.yaml#L1016) | Service | [...](./values.yaml#L1016) |
+| [`service.annotations`](./values.yaml#L1025) | Service annotations | `{}` |
+| [`service.internalTrafficPolicy`](./values.yaml#L1028) | Service internal traffic policy | `"Cluster"` |
+| [`service.port`](./values.yaml#L1022) | Service port — see also `config.port` | `5000` |
+| [`service.trafficDistribution`](./values.yaml#L1031) | Service [traffic distribution policy](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution) | `nil` |
+| [`service.type`](./values.yaml#L1019) | Service type | `"ClusterIP"` |
 
 ### Observability
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`observability`](./values.yaml#L783) | Observability settings |  |
-| [`observability.log`](./values.yaml#L787) | Logs | [...](./values.yaml#L787) |
-| [`observability.log.healthcheckLevel`](./values.yaml#L802) | `HEALTHCHECK_LOGLEVEL` — log level for health checks | `"debug"` |
-| [`observability.log.level`](./values.yaml#L790) | `LOG_LEVEL` | `"info"` |
-| [`observability.log.structured`](./values.yaml#L793) | `LOG_STRUCTURED` — enable structured logging in JSON format | `false` |
-| [`observability.log.structuredFlatten`](./values.yaml#L799) | `LOG_STRUCTURED_FLATTEN` — when structured logging is enabled, emit `meta`, `location`, `exception`, and `extra` fields as top-level dotted fields (e.g. `meta.event`, `location.file`) instead of nested JSON. Useful for OpenTelemetry collector pipelines and log backends that index top-level attributes. Only applies when `observability.log.structured` is `true`. | `true` |
-| [`observability.metrics`](./values.yaml#L837) | Metrics configuration | [...](./values.yaml#L837) |
-| [`observability.metrics.customTags`](./values.yaml#L843) | Global metrics tags for all exporters: `METRICS_CUSTOM_TAGS` | *generated* |
-| [`observability.metrics.grafanaDashboard`](./values.yaml#L885) | Grafana dashboard | [...](./values.yaml#L885) |
-| [`observability.metrics.grafanaDashboard.configMap`](./values.yaml#L893) | ConfigMap parameters | [...](./values.yaml#L893) |
-| [`observability.metrics.grafanaDashboard.configMap.labels`](./values.yaml#L896) | ConfigMap labels | `{"grafana_dashboard":"1"}` |
-| [`observability.metrics.grafanaDashboard.enabled`](./values.yaml#L889) | Enable Grafana dashboard. To work, requires Prometheus metrics enabled in `observability.metrics.prometheusEndpoint.enabled` | `false` |
-| [`observability.metrics.grafanaDashboard.tags`](./values.yaml#L906) | Dashboard tags | `["Nutrient","document-engine"]` |
-| [`observability.metrics.grafanaDashboard.title`](./values.yaml#L903) | Dashboard title | *generated* |
-| [`observability.metrics.prometheusEndpoint`](./values.yaml#L847) | Prometheus metrics endpoint settings | [...](./values.yaml#L847) |
-| [`observability.metrics.prometheusEndpoint.enabled`](./values.yaml#L850) | Enable Prometheus metrics endpoint, `ENABLE_PROMETHEUS` | `false` |
-| [`observability.metrics.prometheusEndpoint.port`](./values.yaml#L853) | Port for the Prometheus metrics endpoint, `PROMETHEUS_PORT` | `10254` |
-| [`observability.metrics.prometheusRule`](./values.yaml#L877) | Prometheus [PrometheusRule](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.PrometheusRule) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L877) |
-| [`observability.metrics.serviceMonitor`](./values.yaml#L862) | Prometheus [ServiceMonitor](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.ServiceMonitor) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L862) |
-| [`observability.metrics.statsd`](./values.yaml#L912) | StatsD parameters | [...](./values.yaml#L912) |
-| [`observability.metrics.statsd.customTags`](./values.yaml#L925) | StatsD custom tags, `STATSD_CUSTOM_TAGS` | `` |
-| [`observability.metrics.statsd.port`](./values.yaml#L921) | StatsD port, `STATSD_PORT` | `9125` |
-| [`observability.opentelemetry`](./values.yaml#L806) | OpenTelemetry settings | [...](./values.yaml#L806) |
-| [`observability.opentelemetry.enabled`](./values.yaml#L809) | Enable OpenTelemetry (`ENABLE_OPENTELEMETRY`), only tracing is currently supported | `false` |
-| [`observability.opentelemetry.otelPropagators`](./values.yaml#L825) | `OTEL_PROPAGATORS`, propagators | `""` |
-| [`observability.opentelemetry.otelResourceAttributes`](./values.yaml#L822) | `OTEL_RESOURCE_ATTRIBUTES`, resource attributes | `""` |
-| [`observability.opentelemetry.otelServiceName`](./values.yaml#L819) | `OTEL_SERVICE_NAME`, service name | `""` |
-| [`observability.opentelemetry.otelTracesSampler`](./values.yaml#L830) | `OTEL_TRACES_SAMPLER`, should normally not be touched to allow custom `parent_based` work, but something like `parentbased_traceidratio` may be considered | `""` |
-| [`observability.opentelemetry.otelTracesSamplerArg`](./values.yaml#L833) | `OTEL_TRACES_SAMPLER_ARG`, argument for the sampler | `""` |
-| [`observability.opentelemetry.otlpExporterEndpoint`](./values.yaml#L813) | https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/ `OTEL_EXPORTER_OTLP_ENDPOINT`, if not set, defaults to `http://localhost:4317` | `""` |
-| [`observability.opentelemetry.otlpExporterProtocol`](./values.yaml#L816) | `OTEL_EXPORTER_OTLP_PROTOCOL`, if not set, defaults to `grpc` | `""` |
+| [`observability`](./values.yaml#L793) | Observability settings |  |
+| [`observability.log`](./values.yaml#L797) | Logs | [...](./values.yaml#L797) |
+| [`observability.log.healthcheckLevel`](./values.yaml#L812) | `HEALTHCHECK_LOGLEVEL` — log level for health checks | `"debug"` |
+| [`observability.log.level`](./values.yaml#L800) | `LOG_LEVEL` | `"info"` |
+| [`observability.log.structured`](./values.yaml#L803) | `LOG_STRUCTURED` — enable structured logging in JSON format | `false` |
+| [`observability.log.structuredFlatten`](./values.yaml#L809) | `LOG_STRUCTURED_FLATTEN` — when structured logging is enabled, emit `meta`, `location`, `exception`, and `extra` fields as top-level dotted fields (e.g. `meta.event`, `location.file`) instead of nested JSON. Useful for OpenTelemetry collector pipelines and log backends that index top-level attributes. Only applies when `observability.log.structured` is `true`. | `true` |
+| [`observability.metrics`](./values.yaml#L847) | Metrics configuration | [...](./values.yaml#L847) |
+| [`observability.metrics.customTags`](./values.yaml#L853) | Global metrics tags for all exporters: `METRICS_CUSTOM_TAGS` | *generated* |
+| [`observability.metrics.grafanaDashboard`](./values.yaml#L895) | Grafana dashboard | [...](./values.yaml#L895) |
+| [`observability.metrics.grafanaDashboard.configMap`](./values.yaml#L903) | ConfigMap parameters | [...](./values.yaml#L903) |
+| [`observability.metrics.grafanaDashboard.configMap.labels`](./values.yaml#L906) | ConfigMap labels | `{"grafana_dashboard":"1"}` |
+| [`observability.metrics.grafanaDashboard.enabled`](./values.yaml#L899) | Enable Grafana dashboard. To work, requires Prometheus metrics enabled in `observability.metrics.prometheusEndpoint.enabled` | `false` |
+| [`observability.metrics.grafanaDashboard.tags`](./values.yaml#L916) | Dashboard tags | `["Nutrient","document-engine"]` |
+| [`observability.metrics.grafanaDashboard.title`](./values.yaml#L913) | Dashboard title | *generated* |
+| [`observability.metrics.prometheusEndpoint`](./values.yaml#L857) | Prometheus metrics endpoint settings | [...](./values.yaml#L857) |
+| [`observability.metrics.prometheusEndpoint.enabled`](./values.yaml#L860) | Enable Prometheus metrics endpoint, `ENABLE_PROMETHEUS` | `false` |
+| [`observability.metrics.prometheusEndpoint.port`](./values.yaml#L863) | Port for the Prometheus metrics endpoint, `PROMETHEUS_PORT` | `10254` |
+| [`observability.metrics.prometheusRule`](./values.yaml#L887) | Prometheus [PrometheusRule](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.PrometheusRule) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L887) |
+| [`observability.metrics.serviceMonitor`](./values.yaml#L872) | Prometheus [ServiceMonitor](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.ServiceMonitor) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L872) |
+| [`observability.metrics.statsd`](./values.yaml#L922) | StatsD parameters | [...](./values.yaml#L922) |
+| [`observability.metrics.statsd.customTags`](./values.yaml#L935) | StatsD custom tags, `STATSD_CUSTOM_TAGS` | `` |
+| [`observability.metrics.statsd.port`](./values.yaml#L931) | StatsD port, `STATSD_PORT` | `9125` |
+| [`observability.opentelemetry`](./values.yaml#L816) | OpenTelemetry settings | [...](./values.yaml#L816) |
+| [`observability.opentelemetry.enabled`](./values.yaml#L819) | Enable OpenTelemetry (`ENABLE_OPENTELEMETRY`), only tracing is currently supported | `false` |
+| [`observability.opentelemetry.otelPropagators`](./values.yaml#L835) | `OTEL_PROPAGATORS`, propagators | `""` |
+| [`observability.opentelemetry.otelResourceAttributes`](./values.yaml#L832) | `OTEL_RESOURCE_ATTRIBUTES`, resource attributes | `""` |
+| [`observability.opentelemetry.otelServiceName`](./values.yaml#L829) | `OTEL_SERVICE_NAME`, service name | `""` |
+| [`observability.opentelemetry.otelTracesSampler`](./values.yaml#L840) | `OTEL_TRACES_SAMPLER`, should normally not be touched to allow custom `parent_based` work, but something like `parentbased_traceidratio` may be considered | `""` |
+| [`observability.opentelemetry.otelTracesSamplerArg`](./values.yaml#L843) | `OTEL_TRACES_SAMPLER_ARG`, argument for the sampler | `""` |
+| [`observability.opentelemetry.otlpExporterEndpoint`](./values.yaml#L823) | https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/ `OTEL_EXPORTER_OTLP_ENDPOINT`, if not set, defaults to `http://localhost:4317` | `""` |
+| [`observability.opentelemetry.otlpExporterProtocol`](./values.yaml#L826) | `OTEL_EXPORTER_OTLP_PROTOCOL`, if not set, defaults to `grpc` | `""` |
 
 ### Pod lifecycle
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`lifecycle`](./values.yaml#L1313) | [Lifecycle](https://kubernetes.io/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/) | `map[]` |
-| [`livenessProbe`](./values.yaml#L1283) | [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1283) |
-| [`readinessProbe`](./values.yaml#L1296) | [Readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1296) |
-| [`startupProbe`](./values.yaml#L1270) | [Startup probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1270) |
-| [`terminationGracePeriodSeconds`](./values.yaml#L1309) | [Termination grace period](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). How long Kubernetes waits after `SIGTERM` before `SIGKILL`. To let a long request finish, keep the pod out of rotation before `SIGTERM` using `lifecycle`, and size this above that delay. | `65` |
+| [`lifecycle`](./values.yaml#L1323) | [Lifecycle](https://kubernetes.io/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/) | `map[]` |
+| [`livenessProbe`](./values.yaml#L1293) | [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1293) |
+| [`readinessProbe`](./values.yaml#L1306) | [Readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1306) |
+| [`startupProbe`](./values.yaml#L1280) | [Startup probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1280) |
+| [`terminationGracePeriodSeconds`](./values.yaml#L1319) | [Termination grace period](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). How long Kubernetes waits after `SIGTERM` before `SIGKILL`. To let a long request finish, keep the pod out of rotation before `SIGTERM` using `lifecycle`, and size this above that delay. | `65` |
 
 ### Scheduling
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`affinity`](./values.yaml#L1368) | Node affinity | `{}` |
-| [`autoscaling`](./values.yaml#L1321) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1321) |
-| [`nodeSelector`](./values.yaml#L1365) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
-| [`podDisruptionBudget`](./values.yaml#L1358) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1358) |
-| [`priorityClassName`](./values.yaml#L1377) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
-| [`replicaCount`](./values.yaml#L1346) | Number of replicas | `1` |
-| [`resources`](./values.yaml#L1343) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
-| [`schedulerName`](./values.yaml#L1380) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
-| [`tolerations`](./values.yaml#L1371) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
-| [`topologySpreadConstraints`](./values.yaml#L1374) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
-| [`updateStrategy`](./values.yaml#L1349) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
+| [`affinity`](./values.yaml#L1378) | Node affinity | `{}` |
+| [`autoscaling`](./values.yaml#L1331) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1331) |
+| [`nodeSelector`](./values.yaml#L1375) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
+| [`podDisruptionBudget`](./values.yaml#L1368) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1368) |
+| [`priorityClassName`](./values.yaml#L1387) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
+| [`replicaCount`](./values.yaml#L1356) | Number of replicas | `1` |
+| [`resources`](./values.yaml#L1353) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
+| [`schedulerName`](./values.yaml#L1390) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
+| [`tolerations`](./values.yaml#L1381) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
+| [`topologySpreadConstraints`](./values.yaml#L1384) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
+| [`updateStrategy`](./values.yaml#L1359) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
 
 ### Storage resource definitions
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`cloudNativePG`](./values.yaml#L1385) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1385) |
-| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1420) | Cluster annotations | `{}` |
-| [`cloudNativePG.clusterLabels`](./values.yaml#L1417) | Cluster labels | `{}` |
-| [`cloudNativePG.clusterName`](./values.yaml#L1397) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
-| [`cloudNativePG.clusterSpec`](./values.yaml#L1401) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1401) |
-| [`cloudNativePG.enabled`](./values.yaml#L1388) | Enable CloudNativePG resources | `false` |
-| [`cloudNativePG.networkPolicy`](./values.yaml#L1429) | Network policy to allow access to the cluster | `{"enabled":true}` |
-| [`cloudNativePG.operatorNamespace`](./values.yaml#L1391) | CloudNativePG operator namespace | `"cnpg-system"` |
-| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1394) | CloudNativePG operator release name | `"cloudnative-pg"` |
-| [`cloudNativePG.superuserSecret`](./values.yaml#L1423) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
+| [`cloudNativePG`](./values.yaml#L1395) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1395) |
+| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1430) | Cluster annotations | `{}` |
+| [`cloudNativePG.clusterLabels`](./values.yaml#L1427) | Cluster labels | `{}` |
+| [`cloudNativePG.clusterName`](./values.yaml#L1407) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
+| [`cloudNativePG.clusterSpec`](./values.yaml#L1411) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1411) |
+| [`cloudNativePG.enabled`](./values.yaml#L1398) | Enable CloudNativePG resources | `false` |
+| [`cloudNativePG.networkPolicy`](./values.yaml#L1439) | Network policy to allow access to the cluster | `{"enabled":true}` |
+| [`cloudNativePG.operatorNamespace`](./values.yaml#L1401) | CloudNativePG operator namespace | `"cnpg-system"` |
+| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1404) | CloudNativePG operator release name | `"cloudnative-pg"` |
+| [`cloudNativePG.superuserSecret`](./values.yaml#L1433) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
 
 ### Other Values
 
@@ -774,7 +855,7 @@ Note:
 | [`config.hoard.binaryCopyThreshold`](./values.yaml#L267) | `HOARD_BINARY_COPY_THRESHOLD` — internal parameter, do not change unless explicitly recommended by Nutrient support. | `2` |
 | [`config.http2SharedRendering.checkinTimeoutMilliseconds`](./values.yaml#L278) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKIN_TIMEOUT` — document processing daemon checkin timeout. Do not change unless explicitly recommended by Nutrient support. | `0` |
 | [`config.http2SharedRendering.checkoutTimeoutMilliseconds`](./values.yaml#L281) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKOUT_TIMEOUT` — document processing daemon checkout timeout. Do not change unless explicitly recommended by Nutrient support. | `5000` |
-| [`revisionHistoryLimit`](./values.yaml#L1353) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
+| [`revisionHistoryLimit`](./values.yaml#L1363) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
 
 ## Contribution
 

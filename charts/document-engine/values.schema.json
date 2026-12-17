@@ -770,6 +770,14 @@
             "adminUsername": {
               "type": "string"
             },
+            "auth": {
+              "type": "string",
+              "enum": [
+                "password",
+                "azure",
+                "aws"
+              ]
+            },
             "database": {
               "type": "string"
             },
