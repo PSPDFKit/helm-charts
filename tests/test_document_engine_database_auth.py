@@ -25,11 +25,15 @@ def render(*args):
     )
 
 
-def documents(*args):
+def rendered(*args):
     result = render(*args)
     if result.returncode != 0:
         raise AssertionError(result.stderr)
-    return [d for d in yaml.safe_load_all(result.stdout) if d]
+    return result.stdout
+
+
+def documents(*args):
+    return [d for d in yaml.safe_load_all(rendered(*args)) if d]
 
 
 def find(docs, kind, name="de-document-engine"):
@@ -58,11 +62,11 @@ class DatabaseAuthTest(unittest.TestCase):
 
     def test_explicit_password_renders_as_the_default(self):
         self.assertEqual(
-            render("--set", "apiAuth.apiToken=t", "--set", "apiAuth.secretKeyBase=k",
-                   "--set", "dashboard.auth.username=u", "--set", "dashboard.auth.password=p",
-                   "--set", "database.postgres.auth=password").stdout,
-            render("--set", "apiAuth.apiToken=t", "--set", "apiAuth.secretKeyBase=k",
-                   "--set", "dashboard.auth.username=u", "--set", "dashboard.auth.password=p").stdout,
+            rendered("--set", "apiAuth.apiToken=t", "--set", "apiAuth.secretKeyBase=k",
+                     "--set", "dashboard.auth.username=u", "--set", "dashboard.auth.password=p",
+                     "--set", "database.postgres.auth=password"),
+            rendered("--set", "apiAuth.apiToken=t", "--set", "apiAuth.secretKeyBase=k",
+                     "--set", "dashboard.auth.username=u", "--set", "dashboard.auth.password=p"),
         )
 
     def test_missing_method_renders_as_the_default(self):
@@ -72,8 +76,8 @@ class DatabaseAuthTest(unittest.TestCase):
         for tls in ([], TLS):
             with self.subTest(tls=tls):
                 self.assertEqual(
-                    render(*pins, *tls, "--set", "database.postgres.auth=null").stdout,
-                    render(*pins, *tls).stdout,
+                    rendered(*pins, *tls, "--set", "database.postgres.auth=null"),
+                    rendered(*pins, *tls),
                 )
 
     def test_token_methods_set_pgauth_and_render_no_password(self):
@@ -89,9 +93,9 @@ class DatabaseAuthTest(unittest.TestCase):
                         {"PGUSER": "postgres", "PG_ADMIN_USER": "postgres"},
                     )
                     self.assertEqual(PASSWORDS & data.keys(), set())
-                    rendered = render(*args).stdout
+                    output = rendered(*args)
                     for name in PASSWORDS:
-                        self.assertNotIn(name, rendered)
+                        self.assertNotIn(name, output)
 
     def test_token_methods_need_verified_tls(self):
         for method in ("azure", "aws"):
