@@ -32,5 +32,6 @@
   * PostgreSQL
   * `config.allowRemoteDocuments` lists `url`, `s3` and `azure`
   * S3 remote source on Garage with keys, Azure remote source with a placeholder service principal
+  * Document Engine `nightly` until `appVersion` is 1.22.0
 * `10-env-variables-values.yaml`
   * Very blunt environment variables setting, an easy migration from Docker compose
