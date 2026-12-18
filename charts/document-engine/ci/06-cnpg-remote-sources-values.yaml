@@ -1,0 +1,28 @@
+database:
+  enabled: true
+  migrationJob:
+    enabled: false
+  postgres:
+    port: 5432
+    username: postgres
+
+cloudNativePG:
+  enabled: true
+
+config:
+  allowRemoteDocuments: url,s3,azure
+
+# Document Engine checks these at startup and refuses to start on a bad combination.
+remoteSources:
+  s3:
+    region: us-east-1
+    host: garage.whatever.svc.cluster.local
+    port: 80
+    scheme: "http://"
+    accessKeyId: nutrient
+    secretAccessKey: despairIsUnbearable87
+  azure:
+    # Placeholder service principal: Document Engine asks for a token only when it reads a blob.
+    tenantId: 00000000-0000-0000-0000-000000000000
+    clientId: 00000000-0000-0000-0000-000000000000
+    clientSecret: ci-placeholder-secret
