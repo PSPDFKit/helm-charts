@@ -1,7 +1,6 @@
 """Run with: python -m unittest discover -s tests -v (requires Helm, PyYAML).
 
-Render the `helm test` pods and the database migration Job and check which
-Secrets they load.
+Render the `helm test` pods and check which Secrets they load.
 """
 
 from pathlib import Path
@@ -14,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 FULLNAME = "de-document-engine"
 TEST_PODS = ["templates/tests/test-api-build.yaml",
              "templates/tests/test-api-documents.yaml"]
-MIGRATION_JOB = "templates/storage/storage-migration.Job.yaml"
 
 
 def render(template, *args):
@@ -30,10 +28,7 @@ def render(template, *args):
 
 def container(template, kind, *args):
     (resource,) = [doc for doc in render(template, *args) if doc["kind"] == kind]
-    spec = resource["spec"]
-    if kind == "Job":
-        spec = spec["template"]["spec"]
-    (main,) = spec["containers"]
+    (main,) = resource["spec"]["containers"]
     return main
 
 
@@ -70,26 +65,6 @@ class TestPodSecretTest(unittest.TestCase):
                                  "--set", "apiAuth.externalSecret.name=ext",
                                  "--set", "apiAuth.externalSecret.apiTokenKey=")
                 self.assertEqual(api_token_ref(main), {"name": FULLNAME, "key": "API_AUTH_TOKEN"})
-
-
-class MigrationJobAzureSecretTest(unittest.TestCase):
-    def migration_secret_refs(self, *args):
-        return secret_refs(container(MIGRATION_JOB, "Job",
-                                     "--set", "database.migrationJob.enabled=true",
-                                     "--set", "assetStorage.azure.externalSecretName=azure-ext",
-                                     *args))
-
-    def test_azure_backend_loads_the_external_secret(self):
-        self.assertIn("azure-ext", self.migration_secret_refs(
-            "--set", "assetStorage.backendType=azure"))
-
-    def test_azure_fallback_loads_the_external_secret(self):
-        self.assertIn("azure-ext", self.migration_secret_refs(
-            "--set", "assetStorage.backendFallback.enabled=true",
-            "--set", "assetStorage.backendFallback.enabledAzure=true"))
-
-    def test_other_backend_does_not_load_the_external_secret(self):
-        self.assertNotIn("azure-ext", self.migration_secret_refs())
 
 
 if __name__ == "__main__":

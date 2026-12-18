@@ -61,11 +61,6 @@ spec:
             - secretRef:
                 name: {{ .Values.assetStorage.s3.externalSecretName }}
           {{- end }}
-          {{- if and (eq (include "document-engine.storage.azure.enabled" .) "true")
-                     .Values.assetStorage.azure.externalSecretName }}
-            - secretRef:
-                name: {{ .Values.assetStorage.azure.externalSecretName }}
-          {{- end }}
           {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
