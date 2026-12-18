@@ -28,5 +28,9 @@
   * Headless service for pod discovery
   * StatefulSet workload type with persistent volume claims
   * Ingress (nginx)
+* `06-cnpg-remote-sources-values.yaml`
+  * PostgreSQL
+  * `config.allowRemoteDocuments` lists `url`, `s3` and `azure`
+  * S3 remote source on Garage with keys, Azure remote source with a placeholder service principal
 * `10-env-variables-values.yaml`
   * Very blunt environment variables setting, an easy migration from Docker compose
