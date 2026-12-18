@@ -653,7 +653,7 @@ remoteSources:
     # @section -- 11. Remote sources
     region: ""
     # -- `REMOTE_SOURCE_S3_ACCESS_KEY_ID`, stored in the chart Secret. Set both keys or neither:
-    # the chart fails when only one is set. Without keys, Document Engine uses its own AWS identity.
+    # unless `externalSecretName` is set, the chart fails when only one is set. Without keys, Document Engine uses its own AWS identity.
     # @section -- 11. Remote sources
     accessKeyId: ""
     # -- `REMOTE_SOURCE_S3_SECRET_ACCESS_KEY`, stored in the chart Secret.
@@ -682,8 +682,9 @@ remoteSources:
     # When set, the chart Secret holds no S3 remote source keys.
     # @section -- 11. Remote sources
     externalSecretName: ""
-  # -- (object) Azure remote source. Asset storage's account key, client ID, client secret and certificate are never used for it.
-  # `assetStorage.azure.tenantId` is: with only `clientId` set here, the platform identity uses that tenant.
+  # -- (object) Azure remote source. Asset storage's account key, connection string, client secret and certificate are never used for it.
+  # Without credentials here, it uses the platform identity, which keeps `assetStorage.azure.tenantId`, and keeps
+  # `assetStorage.azure.clientId` unless asset storage has a service principal. Set `clientId` here to choose another identity.
   # Set an account name and key, or a service principal (`tenantId`, `clientId`, and `clientSecret` or `clientCertificatePath`),
   # or `clientId` alone to choose the platform identity, or nothing to use the platform identity.
   # @section -- 11. Remote sources

@@ -80,6 +80,16 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(secret_refs(MIGRATION_JOB, *MIGRATION), ["de-document-engine"])
 
 
+class OlderValuesTest(unittest.TestCase):
+    """`helm upgrade --reuse-values` from a chart without `remoteSources`."""
+
+    def test_renders_without_remote_sources(self):
+        for unset in ("remoteSources", "remoteSources.s3", "remoteSources.azure"):
+            with self.subTest(unset=unset):
+                result = helm_template("--set", f"{unset}=null", *MIGRATION)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+
 class S3RemoteSourceTest(unittest.TestCase):
     def test_settings_reach_the_configmap(self):
         data = configmap(*flags(
@@ -124,6 +134,12 @@ class S3RemoteSourceTest(unittest.TestCase):
         result = helm_template(*flags("remoteSources.s3", scheme="ftp://"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("/remoteSources/s3/scheme", result.stderr)
+
+
+    def test_external_secret_name_stays_a_string(self):
+        args = flags("remoteSources.s3", externalSecretName="123")
+        self.assertIn("123", secret_refs("templates/deployment.yaml", *args))
+        self.assertIn("123", secret_refs(MIGRATION_JOB, *MIGRATION, *args))
 
 
 class AzureRemoteSourceTest(unittest.TestCase):
@@ -182,6 +198,11 @@ class AzureAssetStorageServicePrincipalTest(unittest.TestCase):
     def test_nothing_renders_without_azure_asset_storage(self):
         self.assertEqual(matching(configmap(*self.SP), keys=ASSET_SP_KEYS), {})
         self.assertEqual(matching(secret(*self.SP), keys=ASSET_SP_KEYS), {})
+
+    def test_nothing_renders_without_a_database(self):
+        args = [*AZURE_ASSETS, *self.SP, "--set", "database.enabled=false"]
+        self.assertEqual(matching(configmap(*args), keys=ASSET_SP_KEYS), {})
+        self.assertEqual(matching(secret(*args), keys=ASSET_SP_KEYS), {})
 
     def test_external_secret_holds_the_client_secret(self):
         args = [*AZURE_ASSETS, *self.SP,
