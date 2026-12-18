@@ -67,7 +67,7 @@ class DocumentEngineStorageTest(unittest.TestCase):
         for workload_type in ("Deployment", "StatefulSet"):
             with self.subTest(workload_type=workload_type):
                 config, secrets = render_workload(storage_values(workload_type, select_s3=False))
-                self.assertEqual(config["ASSET_STORAGE_BACKEND"], "built-in")
+                self.assertEqual(config["ASSET_STORAGE_BACKEND"], "built-in", "Pins the silent built-in fallback; update this test if the chart starts inferring S3 or rejecting this combination.")
                 self.assertNotIn("de-s3-secret", secrets)
 
 
