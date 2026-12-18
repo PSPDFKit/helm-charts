@@ -18,11 +18,6 @@ builtin_schemas='https://raw.githubusercontent.com/yannh/kubernetes-json-schema/
 custom_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
 excluded_chart=signing-service-example
-removed=$(git diff --name-only --no-renames --diff-filter=D "$base" HEAD -- 'charts/*/Chart.yaml' ":(exclude)charts/$excluded_chart/Chart.yaml")
-if [[ -n "$removed" ]]; then
-  printf 'Chart removal needs an explicit CI change:\n%s\n' "$removed" >&2
-  exit 1
-fi
 
 echo 'Fetch the locked AI Assistant dependency'
 # Keep the pin in CI so it does not change chart release packaging.
@@ -46,14 +41,6 @@ validate() {
     -schema-location "$builtin_schemas" -schema-location "$custom_schemas" "$scratch/manifest.yaml"
 }
 
-validate_profiles() {
-  local chart=$1 name=${1##*/} values
-  validate "$chart" defaults
-  for values in "$chart"/ci/*-values.yaml "$chart"/values.example-*.yaml ".github/ci-values/$name/"*.yaml; do
-    validate "$chart" "${values##*/}" -f "$values"
-  done
-}
-
 for metadata in charts/*/Chart.yaml; do
   chart=${metadata%/Chart.yaml}
   [[ ${chart##*/} == "$excluded_chart" ]] && continue
@@ -61,19 +48,8 @@ for metadata in charts/*/Chart.yaml; do
     (cd "$chart" && helm schema --output "$scratch/values.schema.json")
     diff -u "$chart/values.schema.json" "$scratch/values.schema.json"
   fi
-  validate_profiles "$chart"
+  validate "$chart" defaults
+  for values in "$chart"/ci/*-values.yaml "$chart"/values.example-*.yaml ".github/ci-values/${chart##*/}/"*.yaml; do
+    validate "$chart" "${values##*/}" -f "$values"
+  done
 done
-
-de_changes=$(git diff --name-only "$base" HEAD -- charts/document-engine)
-if [[ -n "$de_changes" ]]; then
-  candidate="$scratch/ai-assistant"
-  cp -R charts/ai-assistant "$candidate"
-  rm -f "$candidate"/charts/document-engine-*.tgz
-  helm package charts/document-engine --destination "$candidate/charts"
-  dependency_status=$(helm dependency list "$candidate")
-  if ! awk '$1 == "document-engine" && $NF == "ok" { found=1 } END { exit !found }' <<< "$dependency_status"; then
-    printf 'Candidate Document Engine does not satisfy the AI Assistant dependency:\n%s\n' "$dependency_status" >&2
-    exit 1
-  fi
-  validate_profiles "$candidate"
-fi

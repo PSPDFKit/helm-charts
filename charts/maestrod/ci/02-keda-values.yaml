@@ -12,9 +12,9 @@ resources:
     cpu: "2"
     memory: 2Gi
 
-# The lint-test workflow installs the KEDA CRDs but not the KEDA operator, so
-# the API server validates this ScaledObject and nothing acts on it: the
-# Deployment, which omits `replicas`, runs a single pod.
+# The lint-test workflow renders this ScaledObject and validates it against the
+# KEDA CRD schema. Without a KEDA operator, the Deployment, which omits
+# `replicas`, runs a single pod.
 keda:
   enabled: true
   minReplicaCount: 1
