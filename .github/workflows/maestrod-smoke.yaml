@@ -1,0 +1,92 @@
+name: Maestrod Smoke
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - charts/maestrod/**
+      - .github/workflows/maestrod-smoke.yaml
+      - .github/scripts/maestrod-smoke-image.sh
+  pull_request:
+    paths:
+      - charts/maestrod/**
+      - .github/workflows/maestrod-smoke.yaml
+      - .github/scripts/maestrod-smoke-image.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  maestrod-smoke:
+    # Do not expose private registry credentials to fork pull requests.
+    if: >-
+      github.ref == 'refs/heads/master' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      AWS_REGION: eu-west-1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5
+        with:
+          version: v4.3.3
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_CI_ECR_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Resolve the slim release image
+        id: image
+        run: bash .github/scripts/maestrod-smoke-image.sh
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1
+
+      - name: Install Maestrod and check HTTP health
+        env:
+          REGISTRY: ${{ steps.image.outputs.registry }}
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+        run: |
+          kubectl create namespace smoke
+          auth_dir=$(mktemp -d)
+          trap 'rm -rf "$auth_dir"' EXIT
+          aws ecr get-login-password | docker --config "$auth_dir" login \
+            --username AWS --password-stdin "$REGISTRY"
+          kubectl -n smoke create secret generic ecr-pull \
+            --type kubernetes.io/dockerconfigjson \
+            --from-file=".dockerconfigjson=$auth_dir/config.json"
+
+          helm install maestrod-smoke charts/maestrod --namespace smoke \
+            -f charts/maestrod/ci/00-simple-values.yaml \
+            --set-string "image.repository=$REGISTRY/maestrod,image.tag=$IMAGE_TAG" \
+            --set-string 'fullnameOverride=maestrod-smoke,imagePullSecrets[0].name=ecr-pull' \
+            --set-string 'extraEnvs[0].name=NativeSDK__Resources__AllowDownload,extraEnvs[0].value=false' \
+            --wait --timeout 5m
+
+          port=$(kubectl -n smoke get service maestrod-smoke -o jsonpath='{.spec.ports[?(@.name=="http")].port}')
+          test -n "$port"
+          # Expand the curl result inside the health Pod, not on the runner.
+          # shellcheck disable=SC2016
+          kubectl run health -n smoke --image=curlimages/curl:8.18.0 \
+            --restart=Never --attach --rm --pod-running-timeout=90s \
+            --command -- sh -ec '
+              code=$(curl -sS --max-time 10 -o /dev/null -w "%{http_code}" "$1")
+              echo "Maestrod Service returned HTTP $code"
+              test "$code" = 200
+            ' sh "http://maestrod-smoke:$port/health"
+
+      - name: Show pod events on failure
+        if: failure() && steps.image.outcome == 'success'
+        run: kubectl -n smoke get events --sort-by=.lastTimestamp
