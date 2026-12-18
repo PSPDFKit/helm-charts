@@ -9,14 +9,8 @@ database:
 cloudNativePG:
   enabled: true
 
-# Remote sources need Document Engine 1.22.0. Drop this when appVersion reaches it.
-image:
-  tag: nightly
-
-config:
-  allowRemoteDocuments: url,s3,azure
-
-# Document Engine checks these at startup and refuses to start on a bad combination.
+# The remote source values on the chart's appVersion. With Document Engine 1.22.0, also set
+# config.allowRemoteDocuments to url,s3,azure: Document Engine then checks these at startup.
 remoteSources:
   s3:
     region: us-east-1
