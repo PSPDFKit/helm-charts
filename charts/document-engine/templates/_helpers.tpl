@@ -39,6 +39,37 @@ annotation in Chart.yaml, else the chart appVersion.
 {{- end }}
 
 {{/*
+A value in the chart's Secret that the chart can generate, as JSON:
+{"value": "<base64>", "generated": <bool>}. In this order:
+1. The value from values, if it is set. It counts as not generated.
+2. The value in the existing Secret, if the chart generated it. The
+   nutrient.io/generated-keys annotation of the Secret lists the keys
+   that the chart generated. A Secret from a chart before 8.13.0 has no
+   annotation. For such a Secret, the keys in legacyKeys count as
+   generated, because those charts kept them on upgrade.
+3. A new random value.
+lookup finds no Secret under helm template, so there every render
+generates a new value.
+Parameters: value, key, length, existing (the existing Secret, or an
+empty dict), legacyKeys.
+*/}}
+{{- define "document-engine.generatedSecret" -}}
+{{- $data := get .existing "data" | default dict -}}
+{{- $annotations := get (get .existing "metadata" | default dict) "annotations" | default dict -}}
+{{- $reuse := has .key .legacyKeys -}}
+{{- if hasKey $annotations "nutrient.io/generated-keys" -}}
+{{-   $reuse = has .key (splitList "," (get $annotations "nutrient.io/generated-keys")) -}}
+{{- end -}}
+{{- if .value -}}
+{{-   dict "value" (.value | toString | b64enc) "generated" false | toJson -}}
+{{- else if and $reuse (get $data .key) -}}
+{{-   dict "value" (get $data .key) "generated" true | toJson -}}
+{{- else -}}
+{{-   dict "value" (randAlphaNum (int .length) | b64enc) "generated" true | toJson -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Common labels
 */}}
 {{- define "document-engine.labels" -}}

@@ -27,7 +27,8 @@ documentEngineLicense:
 # @notationType -- none
 apiAuth:
   # -- `API_AUTH_TOKEN`, a universal secret with full access to the API,
-  #  should be long enough
+  #  should be long enough. If empty, the chart generates a token on install
+  #  and keeps it on upgrades. See [Generated secrets](#generated-secrets)
   # @section -- 01. API authentication
   apiToken: secret
   # -- (object) JSON Web Token (JWT) settings
@@ -49,6 +50,8 @@ apiAuth:
   # Choose a sufficiently long random string for this option.
   # To generate a random string, use: `openssl rand -hex 256`.
   # This will set `SECRET_KEY_BASE` environment variable.
+  # If empty, the chart generates a value on install and keeps it on upgrades.
+  # A value set here replaces the value in the existing Secret.
   # @section -- 01. API authentication
   secretKeyBase: ""
   # -- (object) Use an external secret for API credentials
@@ -760,7 +763,8 @@ dashboard:
     # -- `DASHBOARD_USERNAME`
     # @section -- A. Dashboard
     username: admin
-    # -- `DASHBOARD_PASSWORD` — will generate a random password if not set
+    # -- `DASHBOARD_PASSWORD`. If empty, the chart generates a password on install
+    # and keeps it on upgrades. A value set here replaces the value in the existing Secret.
     # @section -- A. Dashboard
     password: ""
     # -- (object) Use an external secret for dashboard credentials

@@ -162,6 +162,26 @@ Schema is generated using [helm values schema json plugin](https://github.com/lo
 > [!NOTE] 
 > Please consult the [changelog](/charts/document-engine/CHANGELOG.md)
 
+### Generated secrets
+
+The chart can generate `SECRET_KEY_BASE`, `API_AUTH_TOKEN`, `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`. For each of them it uses, in this order:
+
+1. The value from values (`apiAuth.secretKeyBase`, `apiAuth.apiToken`, `dashboard.auth.username`, `dashboard.auth.password`), if it is not empty.
+2. The value in the chart's existing Secret, if the chart generated it.
+3. A new random value.
+
+The chart lists the keys that it generated in the `nutrient.io/generated-keys` annotation of its Secret. So a generated value stays the same on upgrades. A value that you set in values takes effect on the next upgrade. If you later remove it from values, the chart generates a new value.
+
+> [!WARNING]
+> Charts before 8.13.0 kept `SECRET_KEY_BASE`, `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` from the existing Secret, and ignored a changed value in values. On the first upgrade to 8.13.0 or later:
+>
+> * The chart keeps these three values from the Secret if they are empty in values.
+> * A `dashboard.auth.username` or `dashboard.auth.password` in values replaces the value in the Secret.
+> * If `apiAuth.secretKeyBase` is set and differs from the Secret, the upgrade fails. A new `SECRET_KEY_BASE` makes Document Engine reject the tokens that it signed with the old one. To keep the current value, remove `apiAuth.secretKeyBase` from your values. To use the new value, upgrade once without it, then set it again.
+> * If `apiAuth.apiToken` is empty, the chart generates a new `API_AUTH_TOKEN` once, as earlier charts did on every upgrade. Later upgrades keep it.
+
+The chart reads the existing Secret with the Helm `lookup` function. Tools that render the chart with `helm template`, such as Argo CD, can't read it, so they generate new values on every render. With these tools, set the values, or use `apiAuth.externalSecret` and `dashboard.auth.externalSecret`.
+
 ## Database and asset storage
 
 ### PostgreSQL 

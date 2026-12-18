@@ -61,7 +61,7 @@
    Password: {{ .Values.dashboard.auth.password }}
 {{- else }}
    Password: Check the generated secret:
-   kubectl get secret --namespace {{ .Release.Namespace }} {{ include "document-engine.fullname" . }}-dashboard -o jsonpath="{.data.password}" | base64 --decode && echo
+   kubectl get secret --namespace {{ .Release.Namespace }} {{ include "document-engine.fullname" . }} -o jsonpath="{.data.DASHBOARD_PASSWORD}" | base64 --decode && echo
 {{- end }}
 {{- end }}
 {{- end }}

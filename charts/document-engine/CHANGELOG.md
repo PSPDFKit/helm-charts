@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.13.0 (2026-12-18)](#8130-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
@@ -248,6 +249,16 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.13.0 (2026-12-18)
+
+> [!WARNING]
+> Check your values before you upgrade. Charts before 8.13.0 ignored a changed `apiAuth.secretKeyBase`, `dashboard.auth.username` or `dashboard.auth.password`, and kept the value in the existing Secret. From 8.13.0, a value in values replaces the value in the Secret. If `apiAuth.secretKeyBase` differs from the Secret, the first upgrade to 8.13.0 fails with a message, because a new `SECRET_KEY_BASE` makes Document Engine reject the tokens that it signed with the old one. See [Generated secrets](README.md#generated-secrets).
+
+* The chart lists the keys that it generated in the `nutrient.io/generated-keys` annotation of its Secret, and keeps only these values on upgrade. If you remove a value from values, the chart generates a new value.
+* If `apiAuth.apiToken` is empty, the chart now keeps the generated `API_AUTH_TOKEN` on upgrades. Previously it generated a new token on every upgrade. The first upgrade to 8.13.0 generates a new token once. If you change `apiAuth.apiToken` from a value, such as the default `secret`, to empty, the chart generates a new token.
+* The command in the installation notes that shows the generated dashboard password now reads the correct Secret and key.
+* Added [Generated secrets](README.md#generated-secrets): which value the chart uses, the first upgrade from an earlier chart, and why tools that render with `helm template`, such as Argo CD, need fixed values or external secrets.
 
 ## 8.12.0 (2026-12-14)
 
