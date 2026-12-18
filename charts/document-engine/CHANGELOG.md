@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.12.1 (2026-12-18)](#8121-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
@@ -248,6 +249,10 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.12.1 (2026-12-18)
+
+* The `apiAuth.apiToken` description now says to set a value or use `apiAuth.externalSecret`. If `apiAuth.apiToken` is empty, the chart generates a new token on every upgrade, and API clients that use the old token stop working. The chart behavior does not change.
 
 ## 8.12.0 (2026-12-14)
 

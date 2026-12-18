@@ -27,7 +27,9 @@ documentEngineLicense:
 # @notationType -- none
 apiAuth:
   # -- `API_AUTH_TOKEN`, a universal secret with full access to the API,
-  #  should be long enough
+  #  should be long enough. Set a value, or use `apiAuth.externalSecret`.
+  #  If this value is empty, the chart generates a new token on every
+  #  upgrade, and API clients that use the old token stop working.
   # @section -- 01. API authentication
   apiToken: secret
   # -- (object) JSON Web Token (JWT) settings
