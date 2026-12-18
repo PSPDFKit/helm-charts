@@ -9,6 +9,10 @@ database:
 cloudNativePG:
   enabled: true
 
+# Remote sources need Document Engine 1.22.0. Drop this when appVersion reaches it.
+image:
+  tag: nightly
+
 config:
   allowRemoteDocuments: url,s3,azure
 
