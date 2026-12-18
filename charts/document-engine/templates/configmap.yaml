@@ -195,7 +195,8 @@ data:
 #
 # Remote sources
 #
-{{- with .Values.remoteSources.s3 }}
+{{- with .Values.remoteSources }}
+{{- with .s3 }}
 {{-   with .region }}
   REMOTE_SOURCE_S3_REGION: {{ . | quote }}
 {{-   end }}
@@ -215,7 +216,7 @@ data:
   REMOTE_SOURCE_S3_EXTERNAL_ID: {{ . | quote }}
 {{-   end }}
 {{- end }}
-{{- with .Values.remoteSources.azure }}
+{{- with .azure }}
 {{-   with .accountName }}
   REMOTE_SOURCE_AZURE_ACCOUNT_NAME: {{ . | quote }}
 {{-   end }}
@@ -228,6 +229,7 @@ data:
 {{-   with .clientCertificatePath }}
   REMOTE_SOURCE_AZURE_CLIENT_CERTIFICATE_PATH: {{ . | quote }}
 {{-   end }}
+{{- end }}
 {{- end }}
 #
 # Digital Signatures

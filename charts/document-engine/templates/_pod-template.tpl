@@ -65,13 +65,17 @@ spec:
         {{- end }}
       {{- end }}
       {{- with .Values.remoteSources }}
-        {{- with .s3.externalSecretName }}
+        {{- with .s3 }}
+        {{- with .externalSecretName }}
         - secretRef:
-            name: {{ . }}
+            name: {{ . | quote }}
         {{- end }}
-        {{- with .azure.externalSecretName }}
+        {{- end }}
+        {{- with .azure }}
+        {{- with .externalSecretName }}
         - secretRef:
-            name: {{ . }}
+            name: {{ . | quote }}
+        {{- end }}
         {{- end }}
       {{- end }}
       {{- with .Values.extraEnvFrom }}
