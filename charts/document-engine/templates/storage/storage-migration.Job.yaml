@@ -61,6 +61,20 @@ spec:
             - secretRef:
                 name: {{ .Values.assetStorage.s3.externalSecretName }}
           {{- end }}
+          {{- with .Values.remoteSources }}
+            {{- with .s3 }}
+            {{- with .externalSecretName }}
+            - secretRef:
+                name: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .azure }}
+            {{- with .externalSecretName }}
+            - secretRef:
+                name: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+          {{- end }}
           {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
           {{- end }}

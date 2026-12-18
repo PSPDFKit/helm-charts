@@ -64,6 +64,20 @@ spec:
             name: {{ .redis.externalSecretName  }}
         {{- end }}
       {{- end }}
+      {{- with .Values.remoteSources }}
+        {{- with .s3 }}
+        {{- with .externalSecretName }}
+        - secretRef:
+            name: {{ . | quote }}
+        {{- end }}
+        {{- end }}
+        {{- with .azure }}
+        {{- with .externalSecretName }}
+        - secretRef:
+            name: {{ . | quote }}
+        {{- end }}
+        {{- end }}
+      {{- end }}
       {{- with .Values.extraEnvFrom }}
         {{- toYaml . | nindent 8 }}
       {{- end }}

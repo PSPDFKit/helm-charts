@@ -551,8 +551,27 @@ assetStorage:
     # @section -- 07. Asset storage
     # @ignored
     apiUrl: ""
+    # -- `AZURE_TENANT_ID`: Microsoft Entra tenant of the service principal that reads and writes assets.
+    # A service principal needs `tenantId`, `clientId`, and one of `clientSecret` or `clientCertificatePath`.
+    # Needs Document Engine 1.22.0 or later.
+    # Leave empty with AKS workload identity: the webhook sets it.
+    # @section -- 07. Asset storage
+    tenantId: ""
+    # -- `AZURE_CLIENT_ID`: client ID of the service principal, or of the user-assigned managed identity to use.
+    # Needs Document Engine 1.22.0 or later.
+    # Leave empty with AKS workload identity: the webhook sets it, and its value wins over this one.
+    # @section -- 07. Asset storage
+    clientId: ""
+    # -- `AZURE_CLIENT_SECRET`: client secret of the service principal, stored in the chart Secret.
+    # Not with `clientCertificatePath`. Needs Document Engine 1.22.0 or later.
+    # @section -- 07. Asset storage
+    clientSecret: ""
+    # -- `AZURE_CLIENT_CERTIFICATE_PATH`: PEM file with the service principal's certificate and its unencrypted RSA private key.
+    # Mount it from a Kubernetes Secret with `extraVolumes` and `extraVolumeMounts`. Not with `clientSecret`. Needs Document Engine 1.22.0 or later.
+    # @section -- 07. Asset storage
+    clientCertificatePath: ""
     # -- External secret name. Must contain
-    # `AZURE_STORAGE_ACCOUNT_NAME` and `AZURE_STORAGE_ACCOUNT_KEY`
+    # `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_ACCOUNT_KEY` and `AZURE_CLIENT_SECRET`
     # if they are needed, and _may_ set other values
     # @section -- 07. Asset storage
     # @ignored
@@ -615,6 +634,88 @@ assetStorage:
     # -- External secret name. Must contain `REDIS_USERNAME` and `REDIS_PASSWORD`
     # if they are needed, and _may_ set other values
     # @section -- 07. Asset storage
+    externalSecretName: ""
+
+# -- (object) Credentials and endpoints for remote sources: documents that Document Engine reads
+# from an S3 bucket or an Azure Blob container when they are created.
+# `config.allowRemoteDocuments` must list the source, for example `url,s3,azure`: `true` allows URLs only.
+# Needs Document Engine 1.22.0 or later. Without these values, Document Engine reads remote sources
+# with its own cloud identity, for example IRSA, EKS Pod Identity or AKS workload identity.
+# @section -- 11. Remote sources
+# @notationType -- none
+remoteSources:
+  # -- (object) S3 remote source. Asset storage settings (`assetStorage.s3`) are never used for it.
+  # @section -- 11. Remote sources
+  # @notationType -- none
+  s3:
+    # -- `REMOTE_SOURCE_S3_REGION`: region of a source that names none, and of the AWS STS endpoint for `roleArn`.
+    # Document Engine's default: `AWS_REGION`, else `us-east-1`.
+    # @section -- 11. Remote sources
+    region: ""
+    # -- `REMOTE_SOURCE_S3_ACCESS_KEY_ID`, stored in the chart Secret. Set both keys or neither:
+    # unless `externalSecretName` is set, the chart fails when only one is set. Without keys, Document Engine uses its own AWS identity.
+    # @section -- 11. Remote sources
+    accessKeyId: ""
+    # -- `REMOTE_SOURCE_S3_SECRET_ACCESS_KEY`, stored in the chart Secret.
+    # @section -- 11. Remote sources
+    secretAccessKey: ""
+    # -- `REMOTE_SOURCE_S3_HOST`: host of an S3-compatible service. Needs the keys, and not `roleArn`.
+    # Empty: AWS S3 for the source's region.
+    # @section -- 11. Remote sources
+    host: ""
+    # -- `REMOTE_SOURCE_S3_PORT`: port of `host`. Needs `host`.
+    # @section -- 11. Remote sources
+    port: ""  # @schema type: [string, integer]
+    # -- `REMOTE_SOURCE_S3_SCHEME`: `http://` or `https://` for `host`. Needs `host`. `http://` sends requests unencrypted.
+    # Document Engine's default: `https://`.
+    # @section -- 11. Remote sources
+    scheme: ""  # @schema enum: ["", "http://", "https://"]
+    # -- `REMOTE_SOURCE_S3_ROLE_ARN`: AWS role to read sources with, assumed with the keys or Document Engine's own AWS identity.
+    # AWS S3 only: not with `host`.
+    # @section -- 11. Remote sources
+    roleArn: ""
+    # -- `REMOTE_SOURCE_S3_EXTERNAL_ID`: external ID that the trust policy of `roleArn` requires. Needs `roleArn`.
+    # @section -- 11. Remote sources
+    externalId: ""
+    # -- External secret name. Must contain `REMOTE_SOURCE_S3_ACCESS_KEY_ID` and
+    # `REMOTE_SOURCE_S3_SECRET_ACCESS_KEY` if they are needed, and _may_ set other values.
+    # When set, the chart Secret holds no S3 remote source keys.
+    # @section -- 11. Remote sources
+    externalSecretName: ""
+  # -- (object) Azure remote source. Asset storage's account key, connection string, client secret and certificate are never used for it.
+  # Without credentials here, it uses the platform identity, which keeps `assetStorage.azure.tenantId`, and keeps
+  # `assetStorage.azure.clientId` unless asset storage has a service principal. Set `clientId` here to choose another identity.
+  # Set an account name and key, or a service principal (`tenantId`, `clientId`, and `clientSecret` or `clientCertificatePath`),
+  # or `clientId` alone to choose the platform identity, or nothing to use the platform identity.
+  # @section -- 11. Remote sources
+  # @notationType -- none
+  azure:
+    # -- `REMOTE_SOURCE_AZURE_ACCOUNT_NAME`: storage account of `accountKey`. Set both or neither.
+    # With a key, Document Engine reads only this account.
+    # @section -- 11. Remote sources
+    accountName: ""
+    # -- `REMOTE_SOURCE_AZURE_ACCOUNT_KEY` (Base64), stored in the chart Secret. Not with the service principal values.
+    # @section -- 11. Remote sources
+    accountKey: ""
+    # -- `REMOTE_SOURCE_AZURE_TENANT_ID`: Microsoft Entra tenant of the remote source's service principal.
+    # @section -- 11. Remote sources
+    tenantId: ""
+    # -- `REMOTE_SOURCE_AZURE_CLIENT_ID`: client ID of the service principal.
+    # Alone, the client ID of the platform identity to use: a user-assigned managed identity,
+    # or with AKS workload identity another app registration that trusts the same service account.
+    # @section -- 11. Remote sources
+    clientId: ""
+    # -- `REMOTE_SOURCE_AZURE_CLIENT_SECRET`, stored in the chart Secret. Not with `clientCertificatePath`.
+    # @section -- 11. Remote sources
+    clientSecret: ""
+    # -- `REMOTE_SOURCE_AZURE_CLIENT_CERTIFICATE_PATH`: PEM file with the service principal's certificate and its
+    # unencrypted RSA private key. Mount it from a Kubernetes Secret with `extraVolumes` and `extraVolumeMounts`. Not with `clientSecret`.
+    # @section -- 11. Remote sources
+    clientCertificatePath: ""
+    # -- External secret name. Must contain `REMOTE_SOURCE_AZURE_ACCOUNT_KEY` and
+    # `REMOTE_SOURCE_AZURE_CLIENT_SECRET` if they are needed, and _may_ set other values.
+    # When set, the chart Secret holds no Azure remote source secrets.
+    # @section -- 11. Remote sources
     externalSecretName: ""
 
 # -- Workload type: `Deployment` or `StatefulSet`.

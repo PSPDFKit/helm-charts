@@ -115,6 +115,7 @@ Functions {
 * [Database and asset storage](#database-and-asset-storage)
   * [PostgreSQL](#postgresql)
   * [Object storage](#object-storage)
+  * [Cloud identity](#cloud-identity)
   * [Rendering cache](#rendering-cache)
   * [Persistent local cache](#persistent-local-cache)
 * [Integrations](#integrations)
@@ -185,6 +186,47 @@ In addition to the managed services (Amazon S3, Google Cloud Storage, many other
 
 The latter is a lightweight way to implement S3-compatible buckets in a vendor-agnostic way.
 However, this chart does not attempt to manage Garage resources directly.
+
+## Cloud identity
+
+Document Engine can read S3 or Azure Blob Storage, for asset storage and for remote sources, with the pod's own cloud identity instead of keys.
+Remote sources (`remoteSources`, `config.allowRemoteDocuments`) and Microsoft Entra credentials for Azure asset storage need Document Engine 1.22.0 or later.
+
+`config.allowRemoteDocuments: true` allows URL remote sources only. To create documents from S3 or Azure Blob Storage, list them, for example `url,s3,azure`.
+
+### AWS
+
+* **IRSA:** annotate the service account with the IAM role, and leave the S3 keys empty:
+
+  ```yaml
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/document-engine
+  ```
+
+* **EKS Pod Identity:** create a Pod Identity association for the chart's service account. The chart needs no annotation.
+* To read remote sources with another role, set `remoteSources.s3.roleArn` (and `remoteSources.s3.externalId` if its trust policy requires one).
+
+### Azure
+
+* **AKS workload identity:** label the pods and annotate the service account with the client ID of the identity:
+
+  ```yaml
+  podLabels:
+    azure.workload.identity/use: "true"
+  serviceAccount:
+    annotations:
+      azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+  ```
+
+  For asset storage, set `assetStorage.azure.accountName` and `assetStorage.azure.container`, and no key or connection string.
+* **Service principal:** set `tenantId`, `clientId`, and `clientSecret` or `clientCertificatePath`, under `assetStorage.azure` or `remoteSources.azure`.
+  Mount a certificate file from a Kubernetes Secret with `extraVolumes` and `extraVolumeMounts`: it holds the private key.
+
+> [!WARNING]
+> The workload identity webhook sets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` on the container, and those win over the chart's values.
+> With the `azure.workload.identity/use` label, leave `assetStorage.azure.tenantId`, `clientId`, `clientSecret` and `clientCertificatePath` empty.
+> To read remote sources with another identity, set `remoteSources.azure.clientId`: that identity must trust the same service account.
 
 ## Rendering cache
 
