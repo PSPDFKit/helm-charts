@@ -1,5 +1,5 @@
-# The Maestrod Smoke workflow overrides the repository and tag with the slim
-# release image that matches the chart app version.
+# Repository and tag are overridden by the trusted-PR lint-test workflow to
+# match the private image it pulls and side-loads into kind.
 image:
   repository: example.invalid/maestrod
 
