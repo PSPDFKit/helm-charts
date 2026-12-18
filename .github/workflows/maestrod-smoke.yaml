@@ -7,6 +7,11 @@ on:
       - charts/maestrod/**
       - .github/workflows/maestrod-smoke.yaml
       - .github/scripts/maestrod-smoke-image.sh
+  pull_request:
+    paths:
+      - charts/maestrod/**
+      - .github/workflows/maestrod-smoke.yaml
+      - .github/scripts/maestrod-smoke-image.sh
   workflow_dispatch:
 
 permissions:
@@ -15,8 +20,11 @@ permissions:
 
 jobs:
   maestrod-smoke:
-    # Do not expose private registry credentials to pull request code.
-    if: github.ref == 'refs/heads/master'
+    # Do not expose private registry credentials to fork pull requests.
+    if: >-
+      github.ref == 'refs/heads/master' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:

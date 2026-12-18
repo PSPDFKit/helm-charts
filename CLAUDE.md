@@ -89,7 +89,7 @@ GitHub Actions workflows run on this repository:
 
 1. **Documentation** (`helm-docs.yaml`) — PR trigger. Validates README.md is in sync with values.yaml. Fails on diff.
 2. **Lint and Test** (`lint-test.yaml`) — PR trigger. Runs chart metadata lint, regression tests, schema regeneration checks, and strict validation of rendered manifests. It does not start a cluster or pull application images.
-   **Maestrod Smoke** (`maestrod-smoke.yaml`) runs separately on relevant pushes to `master` and manual runs on `master`. It installs the matching slim release in kind and checks `/health` through the chart Service.
+   **Maestrod Smoke** (`maestrod-smoke.yaml`) runs separately and is not required. It runs on relevant same-repository pull requests, relevant pushes to `master` and manual runs on `master`. It installs the matching slim release in kind and checks `/health` through the chart Service.
 3. **Image available** (`image-available.yaml`) — PR trigger. If the Document Engine `Chart.yaml` has a `nutrient.io/image-tag` annotation, checks that the tag is public on Docker Hub and ECR Public, with amd64 and arm64, the same digest, and the chart's `appVersion` as its `X.Y.Z`. Skips registry queries when the annotation is absent or when both the annotation and `appVersion` are unchanged from the PR base. Script: `.github/scripts/image_available.py`.
 4. **Release** (`release.yml`) — Push to `master`. Publishes chart releases via chart-releaser and updates GitHub release notes from CHANGELOG.md.
 
