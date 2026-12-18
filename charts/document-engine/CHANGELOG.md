@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.12.1 (2026-12-18)](#8121-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
@@ -248,6 +249,11 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.12.1 (2026-12-18)
+
+* The `helm test` pods `test-api-build` and `test-api-documents` now read only `API_AUTH_TOKEN`, from the chart Secret or from `apiAuth.externalSecret`, instead of loading the whole chart Secret.
+* The database migration Job now loads `assetStorage.azure.externalSecretName` when Azure Blob Storage is the backend or an enabled fallback, as the Document Engine pods do. Document Engine reads the Azure settings when it starts the migration.
 
 ## 8.12.0 (2026-12-14)
 
