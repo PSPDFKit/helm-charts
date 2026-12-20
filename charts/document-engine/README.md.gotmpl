@@ -191,16 +191,18 @@ In these modes the chart:
 
 Document Engine signs in as `adminUsername` (`PG_ADMIN_USER`) when it is set, for migrations and at runtime, so set both `username` and `adminUsername` to the database role of the identity. With `externalSecretName` and no `externalAdminSecretName`, the chart still renders `adminUsername`: set it to the role in the secret.
 
-The token comes from the pod's cloud identity. The migration job uses the same service account as the Document Engine pods. With `networkPolicy.allowExternalEgress: false`, allow the identity endpoints the pods use in `networkPolicy.extraEgress`: AWS STS or Microsoft Entra, the instance metadata service, or the EKS Pod Identity agent.
+The migration job shares the pods' service account. If you restrict outbound traffic, allow access to the database and identity endpoints. `networkPolicy.extraEgress` applies to the application pods only. Allow egress for the migration job separately.
 
 * `aws`:
   * EKS IAM roles for service accounts: annotate the service account with the role (`eks.amazonaws.com/role-arn` in `serviceAccount.annotations`).
   * EKS Pod Identity: associate the role with the chart's service account through EKS; no annotation is needed.
-  * Otherwise, the node's instance role, the S3 asset storage keys (`assetStorage.s3.accessKeyId`), or an identity of the database's own: an access key pair (`PG_AWS_ACCESS_KEY_ID`, `PG_AWS_SECRET_ACCESS_KEY`), a role (`PG_AWS_ROLE_ARN`), or both, with keys from a Secret through `extraEnvFrom`.
+  * Document Engine can also use the node's instance role, but not the keys in `assetStorage.s3`.
+  * For a separate database identity, set `PG_AWS_ROLE_ARN` in `extraEnvs`, provide `PG_AWS_ACCESS_KEY_ID` and `PG_AWS_SECRET_ACCESS_KEY` from a Secret through `extraEnvFrom`, or both.
   * Set `PG_AWS_REGION` in `extraEnvs` when the pod's `AWS_REGION` is unset or names another region.
   * Set `host` to the endpoint that RDS lists, since the token is signed for that host name.
   * The container doesn't trust the Amazon RDS certificate authorities: put the [bundle for the database's region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) in `tls.trustBundle`, or mount it with `certificateTrust.customCertificates` and name it in `tls.trustFileName`.
 * `azure`:
+  * The migration account needs `azure_pg_admin` membership even if the extensions are already installed. A separate runtime account doesn't.
   * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and label the pods with `azure.workload.identity/use: "true"` in `podLabels` and, with migration jobs, in `database.migrationJob.podLabels`.
   * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or an identity of the database's own through `PG_AZURE_CLIENT_ID` and the other `PG_AZURE_*` identity variables, with any client secret from a Secret through `extraEnvFrom`.
 
