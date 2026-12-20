@@ -20,6 +20,20 @@ def env(docs, kind):
     return {entry["name"]: entry for entry in container(docs, kind)["env"]}
 
 
+def secret_key_ref(secret, key):
+    return {"secretKeyRef": {"name": secret, "key": key}}
+
+
+def separate_values(*, postgres=None, job=None, **values):
+    return yaml.safe_dump({
+        **values,
+        "database": {
+            "migrationJob": {"enabled": True, "credentials": "separate", **(job or {})},
+            "postgres": {"externalSecretName": "db-runtime", "externalAdminSecretName": "db-admin", **(postgres or {})},
+        },
+    })
+
+
 def migration_values(**settings):
     database = {"migrationJob": {"enabled": True}}
     database.update(settings)
@@ -158,6 +172,104 @@ class MigrationCredentialsTest(unittest.TestCase):
                 result = render(*JOB, "--set", f"database.migrationJob.credentials={mode}")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("/database/migrationJob/credentials", result.stderr)
+
+    def test_separate_external(self):
+        for kind in ("Deployment", "StatefulSet"):
+            for grant_source in (None, "admin secret", "later envFrom", "explicit env"):
+                with self.subTest(kind=kind, grant_source=grant_source):
+                    extra = {"extraEnvFrom": [{"secretRef": {"name": "later-env"}}]}
+                    if grant_source == "explicit env":
+                        extra["extraEnvs"] = [{"name": "PG_OPERATION_USER", "value": "explicit_grantee"}]
+                    docs = documents("-f", "-", values=separate_values(workloadType=kind, **extra))
+                    self.assertFalse({"PGUSER", "PGPASSWORD", "PG_ADMIN_USER", "PG_ADMIN_PASSWORD"} & secret_data(docs).keys())
+                    self.assertEqual(container(docs, kind)["envFrom"], [
+                        {"configMapRef": {"name": "de-document-engine"}},
+                        {"secretRef": {"name": "de-document-engine"}},
+                        {"secretRef": {"name": "db-runtime"}},
+                        {"secretRef": {"name": "later-env"}},
+                    ])
+                    self.assertFalse({"PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS"} & env(docs, kind).keys())
+                    job = container(docs, "Job")
+                    self.assertEqual(job["envFrom"], [
+                        {"configMapRef": {"name": "de-document-engine"}},
+                        {"secretRef": {"name": "de-document-engine"}},
+                        {"secretRef": {"name": "db-admin"}},
+                        {"secretRef": {"name": "later-env"}},
+                    ])
+                    job_env = env(docs, "Job")
+                    self.assertEqual(job_env["PG_MIGRATION_CREDENTIALS"]["value"], "separate")
+                    self.assertFalse({"PGUSER", "PGPASSWORD"} & job_env.keys())
+                    self.assertEqual(job_env["PG_RUNTIME_USER"]["valueFrom"], secret_key_ref("db-runtime", "PGUSER"))
+                    for key in ("PG_ADMIN_USER", "PG_ADMIN_PASSWORD"):
+                        self.assertEqual(job_env[key]["valueFrom"], secret_key_ref("db-admin", key))
+
+                    # Apply the rendered sources in Kubernetes order to synthetic Secret data.
+                    secrets = {
+                        "de-document-engine": secret_data(docs),
+                        "db-runtime": {"PGUSER": "app_role", "PGPASSWORD": "app-password"},
+                        "db-admin": {"PG_ADMIN_USER": "migrator", "PG_ADMIN_PASSWORD": "admin-password"},
+                        "later-env": {"PGUSER": "existing_role"},
+                    }
+                    if grant_source == "admin secret":
+                        secrets["db-admin"]["PG_OPERATION_USER"] = "admin_grantee"
+                    if grant_source == "later envFrom":
+                        secrets["later-env"]["PG_OPERATION_USER"] = "later_grantee"
+                    effective = {}
+                    for source in job["envFrom"]:
+                        if "secretRef" in source:
+                            effective.update(secrets[source["secretRef"]["name"]])
+                    for item in job["env"]:
+                        if "value" in item:
+                            effective[item["name"]] = item["value"]
+                        elif "secretKeyRef" in item.get("valueFrom", {}):
+                            ref = item["valueFrom"]["secretKeyRef"]
+                            effective[item["name"]] = secrets[ref["name"]][ref["key"]]
+                    self.assertEqual(effective["PGUSER"], "existing_role")
+                    self.assertEqual(effective["PG_RUNTIME_USER"], "app_role")
+                    self.assertEqual(effective["PG_ADMIN_USER"], "migrator")
+                    self.assertNotIn("PGPASSWORD", effective)
+                    self.assertEqual(effective.get("PG_OPERATION_USER"), {
+                        None: None, "admin secret": "admin_grantee", "later envFrom": "later_grantee",
+                        "explicit env": "explicit_grantee",
+                    }[grant_source])
+
+    def test_separate_external_rejects_role_secret_aliases(self):
+        for postgres in (
+            {"externalAdminSecretName": "db-runtime"},
+            {"externalAdminSecretName": "de-document-engine"},
+            {"externalSecretName": "de-document-engine"},
+        ):
+            with self.subTest(postgres=postgres):
+                result = render("-f", "-", values=separate_values(postgres=postgres))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("distinct", result.stderr)
+
+    def test_separate_external_rejects_shared_secret_aliases(self):
+        for secret in ("db-runtime", "db-admin"):
+            cases = {
+                "extraEnvFrom": {"extraEnvFrom": [{"prefix": "ALIAS_", "secretRef": {"name": secret}}]},
+                "extraEnvs": {"extraEnvs": [{"name": "ALIAS", "valueFrom": secret_key_ref(secret, "PGPASSWORD")}]},
+                "sidecars": {"sidecars": [{"name": "sidecar", "envFrom": [{"secretRef": {"name": secret}}]}]},
+                "initContainers": {"initContainers": [{"name": "init", "env": [{"name": "ALIAS", "valueFrom": secret_key_ref(secret, "PGPASSWORD")}]}]},
+                "extraVolumes": {"extraVolumes": [{"name": "alias", "secret": {"secretName": secret}}]},
+                "certificateTrust": {"certificateTrust": {"customCertificates": [{"name": "ca", "path": "ca.pem", "secret": {"name": secret, "key": "ca.pem"}}]}},
+                "assetStorage": {"assetStorage": {"backendType": "azure", "azure": {"externalSecretName": secret}}},
+                "documentEngineLicense": {"documentEngineLicense": {"externalSecret": {"name": secret, "key": "license"}}},
+            }
+            for source, values in cases.items():
+                with self.subTest(source=source, secret=secret):
+                    result = render("-f", "-", values=separate_values(**values))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(source, result.stderr)
+                    self.assertIn("migration credentials", result.stderr)
+
+    def test_separate_rejects_direct_shared_login_overrides(self):
+        for name in ("PGPASSWORD", "PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS", "PG_RUNTIME_USER"):
+            with self.subTest(name=name):
+                values = separate_values(extraEnvs=[{"name": name, "value": "override"}])
+                result = render("-f", "-", values=values)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
 
     def test_inline_token_auth_retains_current_login(self):
         docs = documents(*TLS, "--set", "database.postgres.auth=aws,database.postgres.adminUsername=inline-admin")

@@ -51,7 +51,7 @@ spec:
           {{- if and (eq $credentialMode "inherit") $postgres.externalSecretName }}
             - secretRef:
                 name: {{ $postgres.externalSecretName }}
-          {{- else if and (eq $credentialMode "legacy") $postgres.externalAdminSecretName }}
+          {{- else if $postgres.externalAdminSecretName }}
             - secretRef:
                 name: {{ $postgres.externalAdminSecretName }}
           {{- end }}
@@ -73,15 +73,29 @@ spec:
               value: 'true'
             - name: EXIT_AFTER_DATABASE_MIGRATIONS
               value: 'true'
-          {{- if eq $credentialMode "inherit" }}
+          {{- if ne $credentialMode "legacy" }}
             - name: PG_MIGRATION_CREDENTIALS
-              value: inherit
-          {{- else if $postgres.externalSecretName }}
+              value: {{ $credentialMode }}
+          {{- end }}
+          {{- if and (ne $credentialMode "inherit") $postgres.externalSecretName }}
             - name: PG_RUNTIME_USER
               valueFrom:
                 secretKeyRef:
                   name: {{ $postgres.externalSecretName }}
                   key: PGUSER
+          {{- end }}
+          {{- if eq $credentialMode "separate" }}
+            {{- $adminKeys := list "PG_ADMIN_USER" }}
+            {{- if eq (include "document-engine.database.tokenAuth" .) "false" }}
+              {{- $adminKeys = append $adminKeys "PG_ADMIN_PASSWORD" }}
+            {{- end }}
+            {{- range $adminKeys }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $postgres.externalAdminSecretName }}
+                  key: {{ . }}
+            {{- end }}
           {{- end }}
           {{- if .Values.apiAuth.externalSecret.name }}
             {{- with .Values.apiAuth.externalSecret }}

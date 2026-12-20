@@ -220,15 +220,70 @@ leaves it, means password.
     {{- if .Values.database.postgres.externalAdminSecretName -}}
       {{- fail "database.postgres.externalAdminSecretName is not allowed with inherited migration credentials" -}}
     {{- end -}}
+  {{- else if eq $mode "separate" -}}
+    {{- include "document-engine.database.validateSeparateCredentials" . -}}
+  {{- end -}}
+  {{- if ne $mode "legacy" -}}
+    {{- $reserved := list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" -}}
+    {{- if eq $mode "separate" -}}
+      {{- $reserved = concat $reserved (list "PGPASSWORD" "PG_RUNTIME_USER") -}}
+    {{- end -}}
     {{- range .Values.extraEnvs -}}
-      {{- if has .name (list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS") -}}
-        {{- fail (printf "extraEnvs may not set %s with inherited migration credentials" .name) -}}
+      {{- if has .name $reserved -}}
+        {{- fail (printf "extraEnvs may not set %s with %s migration credentials" .name $mode) -}}
       {{- end -}}
     {{- end -}}
-  {{- else if eq $mode "separate" -}}
-    {{- fail "separate migration credentials are not supported" -}}
   {{- end -}}
   {{- $mode -}}
+{{- end -}}
+
+{{- define "document-engine.database.validateSeparateCredentials" -}}
+  {{- $postgres := .Values.database.postgres -}}
+  {{- $runtime := required "database.postgres.externalSecretName is required for separate migration credentials" $postgres.externalSecretName -}}
+  {{- $admin := required "database.postgres.externalAdminSecretName is required for separate migration credentials" $postgres.externalAdminSecretName -}}
+  {{- if eq (include "document-engine.database.tokenAuth" .) "true" -}}
+    {{- fail "separate migration credentials for token authentication are not supported" -}}
+  {{- end -}}
+  {{- $common := include "document-engine.fullname" . -}}
+  {{- if or (eq $admin $runtime) (eq $admin $common) (eq $runtime $common) -}}
+    {{- fail "separate migration credentials require distinct runtime, admin, and common Secret names" -}}
+  {{- end -}}
+  {{- $names := list $runtime $admin -}}
+  {{- $values := .Values -}}
+  {{- range $source, $name := dict
+        "documentEngineLicense" $values.documentEngineLicense.externalSecret.name
+        "apiAuth" $values.apiAuth.externalSecret.name
+        "config.asyncJobEncryption" $values.config.asyncJobEncryption.externalSecret.name
+        "dashboard.auth" $values.dashboard.auth.externalSecret.name -}}
+    {{- if has $name $names -}}
+      {{- fail (printf "%s must not reference a Secret reserved for separate migration credentials" $source) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- include "document-engine.database.rejectCredentialSecretRefs" (dict "value" (include "document-engine.storage.envFrom" (dict "root" .) | fromYamlArray) "names" $names "source" "assetStorage") -}}
+  {{- range $source := list "extraEnvFrom" "extraEnvs" "extraVolumes" "initContainers" "sidecars" "certificateTrust" -}}
+    {{- include "document-engine.database.rejectCredentialSecretRefs" (dict "value" (index $values $source) "names" $names "source" $source) -}}
+  {{- end -}}
+{{- end -}}
+
+{{- define "document-engine.database.rejectCredentialSecretRefs" -}}
+  {{- if kindIs "map" .value -}}
+    {{- range $key, $value := .value -}}
+      {{- $name := "" -}}
+      {{- if and (kindIs "map" $value) (has $key (list "secretRef" "secretKeyRef" "secret")) -}}
+        {{- $name = get $value "name" -}}
+      {{- else if eq $key "secretName" -}}
+        {{- $name = $value -}}
+      {{- end -}}
+      {{- if has $name $.names -}}
+        {{- fail (printf "%s must not reference a Secret reserved for separate migration credentials" $.source) -}}
+      {{- end -}}
+      {{- include "document-engine.database.rejectCredentialSecretRefs" (dict "value" $value "names" $.names "source" $.source) -}}
+    {{- end -}}
+  {{- else if kindIs "slice" .value -}}
+    {{- range .value -}}
+      {{- include "document-engine.database.rejectCredentialSecretRefs" (dict "value" . "names" $.names "source" $.source) -}}
+    {{- end -}}
+  {{- end -}}
 {{- end -}}
 
 {{- define "document-engine.storage.envFrom" -}}
