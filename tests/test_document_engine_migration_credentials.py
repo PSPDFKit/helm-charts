@@ -271,6 +271,7 @@ class MigrationCredentialsTest(unittest.TestCase):
                 "extraVolumes": {"extraVolumes": [{"name": "alias", "secret": {"secretName": secret}}]},
                 "certificateTrust": {"certificateTrust": {"customCertificates": [{"name": "ca", "path": "ca.pem", "secret": {"name": secret, "key": "ca.pem"}}]}},
                 "assetStorage": {"assetStorage": {"backendType": "azure", "azure": {"externalSecretName": secret}}},
+                "remoteSources": {"remoteSources": {"s3": {"externalSecretName": secret}}},
                 "documentEngineLicense": {"documentEngineLicense": {"externalSecret": {"name": secret, "key": "license"}}},
             }
             for source, values in cases.items():
@@ -441,6 +442,16 @@ class MigrationCredentialsTest(unittest.TestCase):
                     result = render(*TLS, "-f", "-", values=separate_values(postgres={"auth": auth}, job=job, **root))
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("database.migrationJob.serviceAccountName", result.stderr)
+
+    def test_separate_azure_rejects_shared_storage_identity(self):
+        for field in ("tenantId", "clientId", "clientSecret", "clientCertificatePath"):
+            with self.subTest(field=field):
+                result = render(*TLS, "-f", "-", values=separate_values(
+                    postgres={"auth": "azure"}, job={"serviceAccountName": "de-migrate"},
+                    assetStorage={"backendType": "azure", "azure": {field: "shared"}},
+                ))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("assetStorage.azure", result.stderr)
 
     def test_cloud_identity_rejects_shared_override(self):
         for auth, names in (

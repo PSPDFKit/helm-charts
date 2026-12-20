@@ -311,6 +311,18 @@ PGPASSWORD: {{ .Values.database.postgres.password | b64enc | quote }}
   {{- end -}}
   {{- $names := list $runtime $admin -}}
   {{- $values := .Values -}}
+  {{- range $provider, $source := $values.remoteSources }}
+    {{- if has $source.externalSecretName $names -}}
+      {{- fail (printf "remoteSources.%s must not reference a Secret reserved for separate migration credentials" $provider) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if and (eq $postgres.auth "azure") (eq (include "document-engine.storage.azure.enabled" .) "true") -}}
+    {{- with $values.assetStorage.azure -}}
+      {{- if or .tenantId .clientId .clientSecret .clientCertificatePath -}}
+        {{- fail "assetStorage.azure service principal settings override separate migration identities" -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
   {{- range $source, $name := dict
         "documentEngineLicense" $values.documentEngineLicense.externalSecret.name
         "apiAuth" $values.apiAuth.externalSecret.name
