@@ -57,7 +57,7 @@ class DatabaseAuthTest(unittest.TestCase):
             "### Token sign-in to PostgreSQL", 1
         )[1].split("## Object storage", 1)[0]
         examples = [block.split("```", 1)[0] for block in section.split("```yaml\n")[1:]]
-        self.assertEqual(len(examples), 2)
+        self.assertEqual(len(examples), 3)
         for method, example in zip(("aws", "azure"), examples):
             for base in ([], ["-f", f"{CHART}/values.simple.yaml"]):
                 with self.subTest(method=method, base=base):
@@ -74,7 +74,9 @@ class DatabaseAuthTest(unittest.TestCase):
                     secret = secret_data(docs)
                     self.assertFalse(PASSWORDS & secret.keys())
                     self.assertEqual(secret["PGUSER"], "document_engine")
-                    if yaml.safe_load(example)["database"].get("migrationJob", {}).get("enabled"):
+                    if method == "azure":
+                        mode = yaml.safe_load(example)["database"]["migrationJob"]["credentials"]
+                        self.assertEqual(mode, "inherit")
                         self.assertNotIn("PG_ADMIN_USER", secret)
                     else:
                         self.assertEqual(secret["PG_ADMIN_USER"], secret["PGUSER"])
@@ -90,6 +92,17 @@ class DatabaseAuthTest(unittest.TestCase):
                         for template in (pod, job["spec"]["template"]):
                             self.assertEqual(template["spec"]["serviceAccountName"], "document-engine")
                             self.assertEqual(template["metadata"]["labels"]["azure.workload.identity/use"], "true")
+
+        azure, override = examples[1:]
+        docs = documents("-f", "-", values=azure + "\n---\n" + override)
+        pod = find(docs, "Deployment")["spec"]["template"]
+        job = find(docs, "Job", "de-document-engine-db-migration")["spec"]["template"]
+        self.assertEqual(pod["spec"]["serviceAccountName"], "document-engine")
+        self.assertEqual(job["spec"]["serviceAccountName"], "document-engine-migrate")
+        self.assertEqual(job["metadata"]["labels"]["azure.workload.identity/use"], "true")
+        self.assertIn("de-document-engine-db-admin", [e["valueFrom"]["secretKeyRef"]["name"] for e in job["spec"]["containers"][0]["env"]
+                       if e["name"] == "PG_ADMIN_USER"])
+        self.assertNotIn("de-document-engine-db-admin", secret_refs(docs, "Deployment"))
 
     def test_password_is_the_default(self):
         docs = documents()

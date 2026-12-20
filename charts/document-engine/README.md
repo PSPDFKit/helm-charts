@@ -105,9 +105,9 @@ In these modes the chart:
 * renders neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`. Document Engine stops at startup when `PG_ADMIN_PASSWORD` is set, so keep both out of `externalSecretName` and `externalAdminSecretName` too;
 * fails to render unless `database.postgres.tls.enabled`, `tls.verify` and `tls.hostVerify` are all `true`, because Document Engine sends the token only to a server whose certificate it has checked.
 
-The examples use one login. Set `username` and `adminUsername` to the same PostgreSQL role. `PG_ADMIN_USER` overrides `PGUSER` even at runtime. With `externalSecretName`, set `PGUSER` in that Secret and match `adminUsername` to it. If you also supply `externalAdminSecretName`, set `PG_ADMIN_USER` there.
+Set `database.postgres.username` (`PGUSER`) to the PostgreSQL role, not a client ID. On Azure this is usually the managed identity's name or the service principal's display name, unless you mapped a different role. On AWS use the database user granted `rds_iam` and authorized by the IAM policy. The chart defaults to `postgres`. Without a username setting, Document Engine itself defaults to `pssync`; it can't infer a role from cloud credentials.
 
-The built-in migration job runs separately but shares the application's service account and admin credentials. To isolate an elevated login, run migrations in an independently configured workload. If you restrict outbound traffic, allow access to the database and identity endpoints. `networkPolicy.extraEgress` applies to the application pods only. Allow egress for the migration job separately.
+Document Engine defaults `PGSSL` to `true` for both token methods. The chart sets it explicitly, so enable TLS in your values. For inline migrations, set `adminUsername` to the same role as `username`: `PG_ADMIN_USER` overrides the login at runtime too.
 
 * `aws`:
   * EKS IAM roles for service accounts: annotate the service account with the role (`eks.amazonaws.com/role-arn` in `serviceAccount.annotations`).
@@ -119,12 +119,12 @@ The built-in migration job runs separately but shares the application's service 
   * The container doesn't trust the Amazon RDS certificate authorities: put the [bundle for the database's region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) in `tls.trustBundle`, or mount it with `certificateTrust.customCertificates` and name it in `tls.trustFileName`.
 * `azure`:
   * The migration account needs `azure_pg_admin` membership even if the extensions are already installed. A separate runtime account doesn't.
-  * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and label the pods with `azure.workload.identity/use: "true"` in `podLabels` and, with migration jobs, in `database.migrationJob.podLabels`.
+  * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and set `azure.workload.identity/use: "true"` in `podLabels`. An inherited job copies this label.
   * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or an identity of the database's own through `PG_AZURE_CLIENT_ID` and the other `PG_AZURE_*` identity variables, with any client secret from a Secret through `extraEnvFrom`.
 
 For database permissions and upgrades, see [PostgreSQL cloud authentication](https://www.nutrient.io/guides/document-engine/configuration/postgresql-cloud-authentication/). Replace the example database, login, endpoint and identity with yours. When upgrading, check that your values don't pin an image older than 1.22.0.
 
-Amazon RDS with IAM roles for service accounts: create the CA ConfigMap in the release namespace. This example uses `eu-west-1` and the `document-engine` namespace:
+Amazon RDS with IAM roles for service accounts: create the release namespace first, then create the CA ConfigMap there. This example uses `eu-west-1` and the `document-engine` namespace:
 
 ```sh
 curl -fsSLo eu-west-1-bundle.pem https://truststore.pki.rds.amazonaws.com/eu-west-1/eu-west-1-bundle.pem &&
@@ -181,16 +181,41 @@ database:
     port: 5432
     database: document-engine
     username: document_engine
-    adminUsername: document_engine
     tls:
       enabled: true
       verify: true
       hostVerify: true
   migrationJob:
     enabled: true
+    credentials: inherit
+```
+
+### Migration job credentials
+
+With `database.migrationJob.enabled: true`, choose how the job signs in with `database.migrationJob.credentials` (Document Engine 1.22.0 or later):
+
+* `inherit` (default for AWS and Azure tokens): use the application's login and service account. That login needs migration privileges. Remove `externalAdminSecretName`; the chart ignores `adminUsername` and `adminPassword`.
+* `separate`: give only the job the migration login. For tokens, bind a distinct cloud identity to an existing service account in the release namespace. Grant each identity access to its own database role. For passwords, a different service account is optional.
+* For password authentication, omitting the setting keeps the previous behavior: admin credentials can reach both workloads. Set `inherit` explicitly to use the runtime login instead.
+
+For example, follow [Use separate migration credentials](https://www.nutrient.io/guides/document-engine/deployment/helm/#use-separate-migration-credentials) to create and federate `document-engine-migrate`. Apply this override after the AKS example above. Only the migration role needs `azure_pg_admin`:
+
+```yaml
+database:
+  postgres:
+    username: document_engine_runtime
+    adminUsername: document_engine_migrator
+  migrationJob:
+    enabled: true
+    credentials: separate
+    serviceAccountName: document-engine-migrate
     podLabels:
       azure.workload.identity/use: "true"
 ```
+
+For separate logins, set the host, database and TLS in chart values. Use distinct `externalSecretName` (`PGUSER`) and `externalAdminSecretName` (`PG_ADMIN_USER`) under `database.postgres`, or set `username` and `adminUsername` as above. With password authentication, include `PGPASSWORD` and `PG_ADMIN_PASSWORD` in their respective Secrets or set `password` and `adminPassword`. Keep credentials out of shared environment sources and volumes. Helm can't inspect external Secret contents or cloud permissions.
+
+The job grants access to the runtime role by default. A separate job reads only `PGUSER` from the runtime Secret as a fallback if the job has no `PGUSER`. To override the recipient, set `PG_OPERATION_USER` in the migration Secret or `extraEnvs`. Preserve explicit access for any rollback login. Allow database and identity endpoint access from both workloads; `networkPolicy.extraEgress` covers only application pods. To retry a failed job, correct the settings and run the Helm upgrade again.
 
 ## Object storage
 
