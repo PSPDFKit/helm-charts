@@ -19,21 +19,21 @@ TLS = ["--set", "database.postgres.tls.enabled=true"]
 JOB = ["--set", "database.migrationJob.enabled=true"]
 
 
-def render(*args):
+def render(*args, values=None):
     return subprocess.run(
-        ["helm", "template", "de", CHART, *args], capture_output=True, text=True,
+        ["helm", "template", "de", CHART, *args], input=values, capture_output=True, text=True,
     )
 
 
-def rendered(*args):
-    result = render(*args)
+def rendered(*args, values=None):
+    result = render(*args, values=values)
     if result.returncode != 0:
         raise AssertionError(result.stderr)
     return result.stdout
 
 
-def documents(*args):
-    return [d for d in yaml.safe_load_all(rendered(*args)) if d]
+def documents(*args, values=None):
+    return [d for d in yaml.safe_load_all(rendered(*args, values=values)) if d]
 
 
 def find(docs, kind, name="de-document-engine"):
@@ -52,6 +52,42 @@ def secret_refs(docs, kind):
 
 
 class DatabaseAuthTest(unittest.TestCase):
+    def test_readme_token_examples(self):
+        section = (Path(CHART) / "README.md").read_text().split(
+            "### Token sign-in to PostgreSQL", 1
+        )[1].split("## Object storage", 1)[0]
+        examples = [block.split("```", 1)[0] for block in section.split("```yaml\n")[1:]]
+        self.assertEqual(len(examples), 2)
+        for method, example in zip(("aws", "azure"), examples):
+            for base in ([], ["-f", f"{CHART}/values.simple.yaml"]):
+                with self.subTest(method=method, base=base):
+                    docs = documents(*base, "-f", "-", values=example)
+                    self.assertFalse(any(d["kind"] == "Cluster" for d in docs))
+                    cfg = find(docs, "ConfigMap")["data"]
+                    self.assertEqual(cfg["PGAUTH"], method)
+                    self.assertEqual(cfg["PGDATABASE"], "document-engine")
+                    host = yaml.safe_load(example)["database"]["postgres"]["host"]
+                    self.assertEqual(cfg["PGHOST"], host)
+                    self.assertEqual(cfg["PGSSL"], "true")
+                    self.assertEqual(cfg["PGSSL_DISABLE_VERIFY"], "false")
+                    self.assertEqual(cfg["PGSSL_DISABLE_HOSTNAME_VERIFY"], "false")
+                    secret = secret_data(docs)
+                    self.assertFalse(PASSWORDS & secret.keys())
+                    self.assertEqual(secret["PGUSER"], "document_engine")
+                    self.assertEqual(secret["PG_ADMIN_USER"], secret["PGUSER"])
+                    pod = find(docs, "Deployment")["spec"]["template"]
+                    if method == "aws":
+                        env = pod["spec"]["containers"][0]["env"]
+                        self.assertIn({"name": "PG_AWS_REGION", "value": "eu-west-1"}, env)
+                        path = cfg["PGSSL_CA_CERT_PATH"]
+                        mounts = pod["spec"]["containers"][0]["volumeMounts"]
+                        self.assertIn(path, [m["mountPath"] for m in mounts])
+                    else:
+                        job = find(docs, "Job", "de-document-engine-db-migration")
+                        for template in (pod, job["spec"]["template"]):
+                            self.assertEqual(template["spec"]["serviceAccountName"], "document-engine")
+                            self.assertEqual(template["metadata"]["labels"]["azure.workload.identity/use"], "true")
+
     def test_password_is_the_default(self):
         docs = documents()
         self.assertNotIn("PGAUTH", find(docs, "ConfigMap")["data"])

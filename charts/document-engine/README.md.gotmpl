@@ -189,9 +189,9 @@ In these modes the chart:
 * renders neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`. Document Engine stops at startup when `PG_ADMIN_PASSWORD` is set, so keep both out of `externalSecretName` and `externalAdminSecretName` too;
 * fails to render unless `database.postgres.tls.enabled`, `tls.verify` and `tls.hostVerify` are all `true`, because Document Engine sends the token only to a server whose certificate it has checked.
 
-Document Engine signs in as `adminUsername` (`PG_ADMIN_USER`) when it is set, for migrations and at runtime, so set both `username` and `adminUsername` to the database role of the identity. With `externalSecretName` and no `externalAdminSecretName`, the chart still renders `adminUsername`: set it to the role in the secret.
+The examples use one login. Set `username` and `adminUsername` to the same PostgreSQL role. `PG_ADMIN_USER` overrides `PGUSER` even at runtime. With `externalSecretName`, set `PGUSER` in that Secret and match `adminUsername` to it. If you also supply `externalAdminSecretName`, set `PG_ADMIN_USER` there.
 
-The migration job shares the pods' service account. If you restrict outbound traffic, allow access to the database and identity endpoints. `networkPolicy.extraEgress` applies to the application pods only. Allow egress for the migration job separately.
+The built-in migration job runs separately but shares the application's service account and admin credentials. To isolate an elevated login, run migrations in an independently configured workload. If you restrict outbound traffic, allow access to the database and identity endpoints. `networkPolicy.extraEgress` applies to the application pods only. Allow egress for the migration job separately.
 
 * `aws`:
   * EKS IAM roles for service accounts: annotate the service account with the role (`eks.amazonaws.com/role-arn` in `serviceAccount.annotations`).
@@ -206,12 +206,20 @@ The migration job shares the pods' service account. If you restrict outbound tra
   * AKS workload identity: annotate the service account with the identity's client ID (`azure.workload.identity/client-id` in `serviceAccount.annotations`) and label the pods with `azure.workload.identity/use: "true"` in `podLabels` and, with migration jobs, in `database.migrationJob.podLabels`.
   * Otherwise, a managed identity or a service principal, the same identity as Azure Blob Storage, or an identity of the database's own through `PG_AZURE_CLIENT_ID` and the other `PG_AZURE_*` identity variables, with any client secret from a Secret through `extraEnvFrom`.
 
-For the database setup and every variable, see the Document Engine [configuration options](https://www.nutrient.io/guides/document-engine/configuration/options/).
+For database permissions and upgrades, see [PostgreSQL cloud authentication](https://www.nutrient.io/guides/document-engine/configuration/postgresql-cloud-authentication/). Replace the example database, login, endpoint and identity with yours. When upgrading, check that your values don't pin an image older than 1.22.0.
 
-Amazon RDS with IAM roles for service accounts:
+Amazon RDS with IAM roles for service accounts: create the CA ConfigMap in the release namespace. This example uses `eu-west-1` and the `document-engine` namespace:
+
+```sh
+curl -fsSLo eu-west-1-bundle.pem https://truststore.pki.rds.amazonaws.com/eu-west-1/eu-west-1-bundle.pem &&
+  kubectl -n document-engine create configmap rds-ca --from-file=eu-west-1-bundle.pem
+```
 
 ```yaml
+cloudNativePG:
+  enabled: false
 serviceAccount:
+  name: document-engine
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/document-engine
 certificateTrust:
@@ -228,29 +236,40 @@ database:
   postgres:
     auth: aws
     host: document-engine.abcdefghijkl.eu-west-1.rds.amazonaws.com
+    port: 5432
+    database: document-engine
     username: document_engine
     adminUsername: document_engine
     tls:
       enabled: true
+      verify: true
+      hostVerify: true
       trustFileName: rds-ca.pem
 ```
 
 Azure Database for PostgreSQL with AKS workload identity:
 
 ```yaml
+cloudNativePG:
+  enabled: false
 serviceAccount:
+  name: document-engine
   annotations:
-    azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+    azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"
 podLabels:
   azure.workload.identity/use: "true"
 database:
   postgres:
     auth: azure
     host: document-engine.postgres.database.azure.com
-    username: document-engine-identity
-    adminUsername: document-engine-identity
+    port: 5432
+    database: document-engine
+    username: document_engine
+    adminUsername: document_engine
     tls:
       enabled: true
+      verify: true
+      hostVerify: true
   migrationJob:
     enabled: true
     podLabels:
