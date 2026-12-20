@@ -74,7 +74,10 @@ class DatabaseAuthTest(unittest.TestCase):
                     secret = secret_data(docs)
                     self.assertFalse(PASSWORDS & secret.keys())
                     self.assertEqual(secret["PGUSER"], "document_engine")
-                    self.assertEqual(secret["PG_ADMIN_USER"], secret["PGUSER"])
+                    if yaml.safe_load(example)["database"].get("migrationJob", {}).get("enabled"):
+                        self.assertNotIn("PG_ADMIN_USER", secret)
+                    else:
+                        self.assertEqual(secret["PG_ADMIN_USER"], secret["PGUSER"])
                     pod = find(docs, "Deployment")["spec"]["template"]
                     if method == "aws":
                         env = pod["spec"]["containers"][0]["env"]
@@ -124,10 +127,8 @@ class DatabaseAuthTest(unittest.TestCase):
                     docs = documents(*args)
                     self.assertEqual(find(docs, "ConfigMap")["data"]["PGAUTH"], method)
                     data = secret_data(docs)
-                    self.assertEqual(
-                        {k: data[k] for k in ("PGUSER", "PG_ADMIN_USER")},
-                        {"PGUSER": "postgres", "PG_ADMIN_USER": "postgres"},
-                    )
+                    self.assertEqual(data["PGUSER"], "postgres")
+                    self.assertNotIn("PG_ADMIN_USER", data)
                     self.assertEqual(PASSWORDS & data.keys(), set())
                     output = rendered(*args)
                     for name in PASSWORDS:
@@ -149,13 +150,12 @@ class DatabaseAuthTest(unittest.TestCase):
         docs = documents("--set", "database.postgres.auth=aws", "--set", "database.enabled=false")
         self.assertNotIn("PGAUTH", find(docs, "ConfigMap")["data"])
 
-    def test_token_method_with_external_secrets(self):
+    def test_token_method_with_external_runtime_secret(self):
         docs = documents("--set", "database.postgres.auth=aws", *TLS, *JOB,
-                         "--set", "database.postgres.externalSecretName=db",
-                         "--set", "database.postgres.externalAdminSecretName=db-admin")
+                         "--set", "database.postgres.externalSecretName=db")
         self.assertEqual({k for k in secret_data(docs) if k.startswith("PG")}, set())
-        self.assertLessEqual({"db", "db-admin"}, set(secret_refs(docs, "Deployment")))
-        self.assertIn("db-admin", secret_refs(docs, "Job"))
+        self.assertEqual(secret_refs(docs, "Deployment"), ["de-document-engine", "db"])
+        self.assertEqual(secret_refs(docs, "Job"), ["de-document-engine", "db"])
 
     def test_unknown_method_fails_the_schema(self):
         result = render("--set", "database.postgres.auth=kerberos")

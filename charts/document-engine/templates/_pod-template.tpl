@@ -2,6 +2,7 @@
 Pod template shared between Deployment and StatefulSet.
 */}}
 {{- define "document-engine.podTemplate" -}}
+{{- $credentialMode := include "document-engine.database.migrationCredentials" . -}}
 metadata:
   annotations:
     checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
@@ -41,28 +42,14 @@ spec:
         - secretRef:
             name: {{ .Values.database.postgres.externalSecretName }}
       {{- end }}
-      {{- if and .Values.database.enabled
+      {{- if and (eq $credentialMode "legacy") .Values.database.enabled
                  .Values.database.migrationJob.enabled
-                 .Values.database.postgres.externalAdminSecretName  }}
+                 .Values.database.postgres.externalAdminSecretName }}
         - secretRef:
             name: {{ .Values.database.postgres.externalAdminSecretName }}
       {{- end }}
-      {{- with .Values.assetStorage }}
-        {{- if and (eq (include "document-engine.storage.s3.enabled" $) "true")
-                   .s3.externalSecretName }}
-        - secretRef:
-            name: {{ .s3.externalSecretName }}
-        {{- end }}
-        {{- if and (eq (include "document-engine.storage.azure.enabled" $) "true")
-                   .azure.externalSecretName }}
-        - secretRef:
-            name: {{ .azure.externalSecretName }}
-        {{- end }}
-        {{- if and .redis.enabled
-                   .redis.externalSecretName }}
-        - secretRef:
-            name: {{ .redis.externalSecretName  }}
-        {{- end }}
+      {{- with (include "document-engine.storage.envFrom" (dict "root" .)) }}
+        {{- . | nindent 8 }}
       {{- end }}
       {{- with .Values.extraEnvFrom }}
         {{- toYaml . | nindent 8 }}

@@ -197,6 +197,58 @@ leaves it, means password.
   {{- end -}}
 {{- end -}}
 
+{{- define "document-engine.database.migrationCredentials" -}}
+  {{- $job := .Values.database.migrationJob -}}
+  {{- $mode := $job.credentials -}}
+  {{- $enabled := and .Values.database.enabled $job.enabled -}}
+  {{- if and (ne $mode nil) (not $enabled) -}}
+    {{- fail "database.migrationJob.credentials requires an enabled database and migration job" -}}
+  {{- end -}}
+  {{- if eq $mode nil -}}
+    {{- if and $enabled (eq (include "document-engine.database.tokenAuth" .) "true") -}}
+      {{- $mode = "inherit" -}}
+    {{- else -}}
+      {{- $mode = "legacy" -}}
+    {{- end -}}
+  {{- else if not (has $mode (list "inherit" "separate")) -}}
+    {{- fail "database.migrationJob.credentials must be inherit or separate" -}}
+  {{- end -}}
+  {{- if and $job.serviceAccountName (ne $mode "separate") -}}
+    {{- fail "database.migrationJob.serviceAccountName requires separate migration credentials" -}}
+  {{- end -}}
+  {{- if eq $mode "inherit" -}}
+    {{- if .Values.database.postgres.externalAdminSecretName -}}
+      {{- fail "database.postgres.externalAdminSecretName is not allowed with inherited migration credentials" -}}
+    {{- end -}}
+    {{- range .Values.extraEnvs -}}
+      {{- if has .name (list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS") -}}
+        {{- fail (printf "extraEnvs may not set %s with inherited migration credentials" .name) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- else if eq $mode "separate" -}}
+    {{- fail "separate migration credentials are not supported" -}}
+  {{- end -}}
+  {{- $mode -}}
+{{- end -}}
+
+{{- define "document-engine.storage.envFrom" -}}
+  {{- $methods := list "s3" "azure" "redis" -}}
+  {{- if .legacyJob -}}
+    {{- $methods = list "redis" "s3" "azure" -}}
+  {{- end -}}
+  {{- range $method := $methods -}}
+    {{- $storage := index $.root.Values.assetStorage $method -}}
+    {{- $enabled := $storage.enabled -}}
+    {{- if ne $method "redis" -}}
+      {{- $enabled = eq (include (printf "document-engine.storage.%s.enabled" $method) $.root) "true" -}}
+    {{- end -}}
+    {{- if and $enabled $storage.externalSecretName }}
+- secretRef:
+    name: {{ $storage.externalSecretName }}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- define "document-engine.storage.azure.enabled" -}}
   {{- if or (eq .Values.assetStorage.backendType "azure")
             (and .Values.assetStorage.backendFallback.enabled

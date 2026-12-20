@@ -366,19 +366,20 @@ database:
     # -- `PGPASSWORD`, only with `auth: password`
     # @section -- 05. Database
     password: despair
-    # -- `PG_ADMIN_USER`
+    # -- `PG_ADMIN_USER`. Ignored with inherited migration credentials. Defaults to `postgres` for legacy and inline migrations.
     # @section -- 05. Database
-    adminUsername: postgres
-    # -- `PG_ADMIN_PASSWORD`, only with `auth: password`
+    adminUsername: null  # @schema type: [string, "null"]
+    # -- `PG_ADMIN_PASSWORD`, only with `auth: password`. Ignored with inherited migration credentials. Defaults to `despair` for legacy and inline migrations.
     # @section -- 05. Database
-    adminPassword: despair
+    adminPassword: null  # @schema type: [string, "null"]
     # -- Use external secret for database credentials.
     # `PGUSER` and, with `auth: password`, `PGPASSWORD` must be provided
     # and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL`
     # @section -- 05. Database
     externalSecretName: ""
     # -- External secret for administrative database credentials,
-    # used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD`
+    # used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD`.
+    # Not allowed with inherited migration credentials.
     # @section -- 05. Database
     externalAdminSecretName: ""
     # -- (object) TLS settings
@@ -410,9 +411,17 @@ database:
   # @section -- 05. Database
   # @notationType -- reference
   migrationJob:
-    # -- It `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container
+    # -- If `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container
     # @section -- 05. Database
     enabled: false
+    # -- `inherit` uses the runtime login; `separate` uses dedicated migration credentials.
+    # Requires an enabled database and migration job. When null, token authentication uses `inherit`,
+    # and password authentication keeps the legacy login and Secret sources.
+    # @section -- 05. Database
+    credentials: null  # @schema type: [string, "null"]; enum: [inherit, separate, null]
+    # -- Name of an existing service account for `separate` migrations. Required and distinct from the runtime account for AWS or Azure sign-in.
+    # @section -- 05. Database
+    serviceAccountName: ""
     # @ignored
     ttlSecondsAfterFinished: 300
     # @ignored

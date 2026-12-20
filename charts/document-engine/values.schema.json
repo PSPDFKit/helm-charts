@@ -744,6 +744,17 @@
         "migrationJob": {
           "type": "object",
           "properties": {
+            "credentials": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "inherit",
+                "separate",
+                null
+              ]
+            },
             "enabled": {
               "type": "boolean"
             },
@@ -756,6 +767,9 @@
             "resources": {
               "type": "object"
             },
+            "serviceAccountName": {
+              "type": "string"
+            },
             "ttlSecondsAfterFinished": {
               "type": "integer"
             }
@@ -765,10 +779,16 @@
           "type": "object",
           "properties": {
             "adminPassword": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "adminUsername": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "auth": {
               "type": "string",
