@@ -246,12 +246,11 @@ leaves it, means password.
     {{- include "document-engine.database.validateSeparateCredentials" . -}}
   {{- end -}}
   {{- if ne $mode "legacy" -}}
-    {{- $reserved := list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" "PGAUTH" -}}
+    {{- $reserved := list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" "PG_RUNTIME_USER" "PGAUTH" -}}
     {{- if or (eq $mode "separate") (eq (include "document-engine.database.tokenAuth" .) "true") -}}
       {{- $reserved = append $reserved "PGPASSWORD" -}}
     {{- end -}}
     {{- if eq $mode "separate" -}}
-      {{- $reserved = append $reserved "PG_RUNTIME_USER" -}}
       {{- if eq .Values.database.postgres.auth "aws" -}}
         {{- $reserved = concat $reserved (list "PG_AWS_ACCESS_KEY_ID" "PG_AWS_SECRET_ACCESS_KEY" "PG_AWS_ROLE_ARN" "PG_AWS_EXTERNAL_ID"
               "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_SESSION_TOKEN" "AWS_ROLE_ARN" "AWS_WEB_IDENTITY_TOKEN_FILE"

@@ -121,7 +121,7 @@ class MigrationCredentialsTest(unittest.TestCase):
         self.assertIn("migrationJob.serviceAccountName", result.stderr)
 
     def test_inherit_rejects_shared_admin_overrides(self):
-        for name in ("PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS", "PGAUTH"):
+        for name in ("PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS", "PG_RUNTIME_USER", "PGAUTH"):
             with self.subTest(name=name):
                 values = migration_values(migrationJob={"enabled": True, "credentials": "inherit"})
                 result = render("-f", "-", "--set", f"extraEnvs[0].name={name},extraEnvs[0].value=other",
@@ -142,6 +142,23 @@ class MigrationCredentialsTest(unittest.TestCase):
                     self.assertEqual(data["PG_ADMIN_USER"], "old_admin" if settings else "postgres")
                     self.assertEqual(data["PG_ADMIN_PASSWORD"], "old-password" if settings else "despair")
                     self.assertNotIn("PG_MIGRATION_CREDENTIALS", env(docs, "Job"))
+
+    def test_legacy_password_keeps_explicit_empty_admin_values(self):
+        docs = documents(*JOB, "--set", "database.postgres.adminUsername=,database.postgres.adminPassword=")
+        self.assertEqual(secret_data(docs)["PG_ADMIN_USER"], "")
+        self.assertEqual(secret_data(docs)["PG_ADMIN_PASSWORD"], "")
+
+    def test_legacy_job_keeps_storage_envfrom_order(self):
+        values = yaml.safe_dump({
+            "assetStorage": {"backendType": "s3", "s3": {"externalSecretName": "s3-storage"},
+                             "redis": {"enabled": True, "externalSecretName": "redis-storage"}},
+            "extraEnvFrom": [{"secretRef": {"name": "later-env"}}],
+        })
+        docs = documents(*JOB, "-f", "-", values=values)
+        for kind, order in (("Deployment", ("s3-storage", "redis-storage")), ("Job", ("redis-storage", "s3-storage"))):
+            self.assertEqual(container(docs, kind)["envFrom"][2:], [
+                {"secretRef": {"name": name}} for name in (*order, "later-env")
+            ])
 
     def test_legacy_external_grant_uses_required_username_fallback(self):
         values = migration_values(postgres={"externalSecretName": "db-runtime", "externalAdminSecretName": "db-admin"})
@@ -476,6 +493,11 @@ class MigrationCredentialsTest(unittest.TestCase):
         docs = documents("-f", "-", values=separate_values(job={"serviceAccountName": "de-migrate"}))
         self.assertEqual(pod(docs, "Job")["spec"]["serviceAccountName"], "de-migrate")
         self.assertEqual(pod(docs, "Deployment")["spec"]["serviceAccountName"], "de-document-engine")
+
+    def test_database_disabled_does_not_require_migration_values(self):
+        docs = documents("--set", "database.enabled=false,database.migrationJob=null")
+        self.assertFalse(any(doc["kind"] == "Job" for doc in docs))
+        self.assertNotIn("PGUSER", secret_data(docs))
 
     def test_inline_token_auth_retains_current_login(self):
         docs = documents(*TLS, "--set", "database.postgres.auth=aws,database.postgres.adminUsername=inline-admin")
