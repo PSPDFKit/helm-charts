@@ -7,6 +7,9 @@ metadata:
   annotations:
     checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+  {{- if and (eq $credentialMode "separate") (not .Values.database.postgres.externalSecretName) }}
+    checksum/database-runtime-secret: {{ include "document-engine.database.runtimeSecretData" . | sha256sum }}
+  {{- end }}
   {{- with .Values.podAnnotations }}
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -37,8 +40,10 @@ spec:
             name: {{ include "document-engine.fullname" . }}
         - secretRef:
             name: {{ include "document-engine.fullname" . }}
-      {{- if and .Values.database.enabled
-                 .Values.database.postgres.externalSecretName }}
+      {{- if eq $credentialMode "separate" }}
+        - secretRef:
+            name: {{ include "document-engine.database.runtimeSecretName" . }}
+      {{- else if and .Values.database.enabled .Values.database.postgres.externalSecretName }}
         - secretRef:
             name: {{ .Values.database.postgres.externalSecretName }}
       {{- end }}

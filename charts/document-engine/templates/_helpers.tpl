@@ -237,16 +237,39 @@ leaves it, means password.
   {{- $mode -}}
 {{- end -}}
 
+{{- define "document-engine.database.runtimeSecretName" -}}
+  {{- .Values.database.postgres.externalSecretName | default (printf "%s-db-runtime" (include "document-engine.fullname" .)) -}}
+{{- end -}}
+
+{{- define "document-engine.database.adminSecretName" -}}
+  {{- .Values.database.postgres.externalAdminSecretName | default (printf "%s-db-admin" (include "document-engine.fullname" .)) -}}
+{{- end -}}
+
+{{- define "document-engine.database.runtimeSecretData" -}}
+PGUSER: {{ .Values.database.postgres.username | b64enc | quote }}
+{{- if eq (include "document-engine.database.tokenAuth" .) "false" }}
+PGPASSWORD: {{ .Values.database.postgres.password | b64enc | quote }}
+{{- end }}
+{{- end -}}
+
 {{- define "document-engine.database.validateSeparateCredentials" -}}
   {{- $postgres := .Values.database.postgres -}}
-  {{- $runtime := required "database.postgres.externalSecretName is required for separate migration credentials" $postgres.externalSecretName -}}
-  {{- $admin := required "database.postgres.externalAdminSecretName is required for separate migration credentials" $postgres.externalAdminSecretName -}}
+  {{- $runtime := include "document-engine.database.runtimeSecretName" . -}}
+  {{- $admin := include "document-engine.database.adminSecretName" . -}}
   {{- if eq (include "document-engine.database.tokenAuth" .) "true" -}}
     {{- fail "separate migration credentials for token authentication are not supported" -}}
   {{- end -}}
   {{- $common := include "document-engine.fullname" . -}}
   {{- if or (eq $admin $runtime) (eq $admin $common) (eq $runtime $common) -}}
     {{- fail "separate migration credentials require distinct runtime, admin, and common Secret names" -}}
+  {{- end -}}
+  {{- if not $postgres.externalAdminSecretName -}}
+    {{- if not $postgres.adminUsername -}}
+      {{- fail "database.postgres.adminUsername must be specified for generated separate migration credentials" -}}
+    {{- end -}}
+    {{- if and (eq (include "document-engine.database.tokenAuth" .) "false") (not $postgres.adminPassword) -}}
+      {{- fail "database.postgres.adminPassword must be specified for generated separate migration credentials with password authentication" -}}
+    {{- end -}}
   {{- end -}}
   {{- $names := list $runtime $admin -}}
   {{- $values := .Values -}}

@@ -271,6 +271,97 @@ class MigrationCredentialsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(name, result.stderr)
 
+    def test_generated_boundaries(self):
+        for kind in ("Deployment", "StatefulSet"):
+            for external in ((), ("runtime",), ("admin",)):
+                with self.subTest(kind=kind, external=external):
+                    docs = documents("-f", "-", values=separate_values(workloadType=kind, postgres={
+                        "externalSecretName": "db-runtime" if "runtime" in external else "",
+                        "externalAdminSecretName": "db-admin" if "admin" in external else "",
+                        "username": "app", "password": "app-password",
+                        "adminUsername": "migrator", "adminPassword": "migration-password",
+                    }))
+                    keys = {"PGUSER", "PGPASSWORD", "PG_ADMIN_USER", "PG_ADMIN_PASSWORD"}
+                    self.assertFalse(keys & secret_data(docs).keys())
+                    runtime = "db-runtime" if "runtime" in external else "de-document-engine-db-runtime"
+                    admin = "db-admin" if "admin" in external else "de-document-engine-db-admin"
+                    expected = {"de-document-engine"}
+                    if "runtime" not in external:
+                        expected.add(runtime)
+                        self.assertEqual(secret_data(docs, runtime), {"PGUSER": "app", "PGPASSWORD": "app-password"})
+                    if "admin" not in external:
+                        expected.add(admin)
+                        self.assertEqual(secret_data(docs, admin), {
+                            "PG_ADMIN_USER": "migrator", "PG_ADMIN_PASSWORD": "migration-password",
+                        })
+                    self.assertEqual({d["metadata"]["name"] for d in docs if d["kind"] == "Secret"}, expected)
+                    self.assertEqual(container(docs, kind)["envFrom"][2:], [{"secretRef": {"name": runtime}}])
+                    self.assertEqual(container(docs, "Job")["envFrom"][2:],
+                                     [{"secretRef": {"name": admin}}] if "admin" in external else [])
+                    job_env = env(docs, "Job")
+                    self.assertFalse({"PGUSER", "PGPASSWORD"} & job_env.keys())
+                    if "runtime" in external:
+                        self.assertEqual(job_env["PG_RUNTIME_USER"]["valueFrom"], secret_key_ref(runtime, "PGUSER"))
+                    else:
+                        self.assertEqual(job_env["PG_RUNTIME_USER"]["value"], "app")
+                    for key in ("PG_ADMIN_USER", "PG_ADMIN_PASSWORD"):
+                        self.assertEqual(job_env[key]["valueFrom"], secret_key_ref(admin, key))
+
+    def test_generated_separate_requires_explicit_admin_login(self):
+        postgres = {"externalAdminSecretName": "", "adminUsername": "migrator", "adminPassword": "migration-password"}
+        for setting in ("adminUsername", "adminPassword"):
+            for missing in (None, ""):
+                with self.subTest(setting=setting, missing=missing):
+                    result = render("-f", "-", values=separate_values(postgres={**postgres, setting: missing}))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"database.postgres.{setting}", result.stderr)
+
+    def test_generated_separate_rejects_alias_to_other_generated_secret(self):
+        for postgres in (
+            {"externalSecretName": "de-document-engine-db-admin", "externalAdminSecretName": ""},
+            {"externalSecretName": "", "externalAdminSecretName": "de-document-engine-db-runtime"},
+        ):
+            with self.subTest(postgres=postgres):
+                result = render("-f", "-", values=separate_values(postgres={
+                    "adminUsername": "migrator", "adminPassword": "migration-password", **postgres,
+                }))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("distinct", result.stderr)
+
+    def test_generated_credential_transitions_do_not_retain_admin_keys(self):
+        args = ("--set", "apiAuth.apiToken=t,apiAuth.secretKeyBase=k,dashboard.auth.username=u,dashboard.auth.password=p")
+        postgres = {
+            "externalSecretName": "", "externalAdminSecretName": "", "username": "app",
+            "adminUsername": "old_admin", "adminPassword": "old-password", "password": "app-password",
+        }
+        deployments = {}
+        for mode in (None, "separate", "inherit"):
+            with self.subTest(mode=mode):
+                docs = documents(*args, "-f", "-", values=separate_values(postgres=postgres, job={"credentials": mode}))
+                data = secret_data(docs)
+                deployments[mode] = pod(docs, "Deployment")["metadata"]["annotations"]["checksum/secret"]
+                if mode is None:
+                    self.assertEqual(data["PG_ADMIN_PASSWORD"], "old-password")
+                else:
+                    self.assertFalse({"PG_ADMIN_USER", "PG_ADMIN_PASSWORD"} & data.keys())
+                if mode != "separate":
+                    self.assertEqual(data["PGUSER"], "app")
+                    self.assertFalse(any(doc["metadata"]["name"].endswith("-db-admin") for doc in docs if doc["kind"] == "Secret"))
+        self.assertEqual(len(set(deployments.values())), 3)
+
+    def test_generated_runtime_credential_rotation_changes_checksum(self):
+        def annotations(runtime_password, admin_password):
+            docs = documents("--set", "apiAuth.apiToken=t,apiAuth.secretKeyBase=k,dashboard.auth.username=u,dashboard.auth.password=p",
+                             "-f", "-", values=separate_values(postgres={
+                                 "externalSecretName": "", "externalAdminSecretName": "",
+                                 "username": "app", "password": runtime_password,
+                                 "adminUsername": "migrator", "adminPassword": admin_password,
+                             }))
+            return pod(docs, "Deployment")["metadata"]["annotations"]
+
+        self.assertNotEqual(annotations("old", "admin"), annotations("new", "admin"))
+        self.assertEqual(annotations("old", "admin"), annotations("old", "admin-new"))
+
     def test_inline_token_auth_retains_current_login(self):
         docs = documents(*TLS, "--set", "database.postgres.auth=aws,database.postgres.adminUsername=inline-admin")
         self.assertFalse(any(doc["kind"] == "Job" for doc in docs))

@@ -40,8 +40,8 @@ def find(docs, kind, name="de-document-engine"):
     return next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
 
 
-def secret_data(docs):
-    data = find(docs, "Secret")["data"]
+def secret_data(docs, name="de-document-engine"):
+    data = find(docs, "Secret", name)["data"]
     return {k: base64.b64decode(v).decode() for k, v in data.items()}
 
 

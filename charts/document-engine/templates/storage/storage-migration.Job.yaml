@@ -83,8 +83,12 @@ spec:
                 secretKeyRef:
                   name: {{ $postgres.externalSecretName }}
                   key: PGUSER
+          {{- else if eq $credentialMode "separate" }}
+            - name: PG_RUNTIME_USER
+              value: {{ $postgres.username | quote }}
           {{- end }}
           {{- if eq $credentialMode "separate" }}
+            {{- $adminSecret := include "document-engine.database.adminSecretName" . }}
             {{- $adminKeys := list "PG_ADMIN_USER" }}
             {{- if eq (include "document-engine.database.tokenAuth" .) "false" }}
               {{- $adminKeys = append $adminKeys "PG_ADMIN_PASSWORD" }}
@@ -93,7 +97,7 @@ spec:
             - name: {{ . }}
               valueFrom:
                 secretKeyRef:
-                  name: {{ $postgres.externalAdminSecretName }}
+                  name: {{ $adminSecret }}
                   key: {{ . }}
             {{- end }}
           {{- end }}
