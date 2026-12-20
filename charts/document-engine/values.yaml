@@ -366,20 +366,21 @@ database:
     # -- `PGPASSWORD`, only with `auth: password`
     # @section -- 05. Database
     password: despair
-    # -- `PG_ADMIN_USER`. Ignored with inherited migration credentials. Defaults to `postgres` for legacy and inline migrations.
+    # -- `PG_ADMIN_USER`. Required for generated separate credentials and ignored for inherited credentials. Defaults to `postgres` for legacy and inline migrations.
     # @section -- 05. Database
     adminUsername: null  # @schema type: [string, "null"]
-    # -- `PG_ADMIN_PASSWORD`, only with `auth: password`. Ignored with inherited migration credentials. Defaults to `despair` for legacy and inline migrations.
+    # -- `PG_ADMIN_PASSWORD`, only with `auth: password`. Required for generated separate password credentials and ignored for inherited credentials. Defaults to `despair` for legacy and inline migrations.
     # @section -- 05. Database
     adminPassword: null  # @schema type: [string, "null"]
     # -- Use external secret for database credentials.
     # `PGUSER` and, with `auth: password`, `PGPASSWORD` must be provided
-    # and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL`
+    # and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL`.
+    # For `separate` migrations, set database and TLS settings in chart values; the job reads only `PGUSER` from this Secret.
     # @section -- 05. Database
     externalSecretName: ""
     # -- External secret for administrative database credentials,
     # used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD`.
-    # Not allowed with inherited migration credentials.
+    # Not allowed with inherited migration credentials. With `separate`, only the job imports this Secret, and it may also contain `PG_OPERATION_USER`.
     # @section -- 05. Database
     externalAdminSecretName: ""
     # -- (object) TLS settings
@@ -419,7 +420,7 @@ database:
     # and password authentication keeps the legacy login and Secret sources.
     # @section -- 05. Database
     credentials: null  # @schema type: [string, "null"]; enum: [inherit, separate, null]
-    # -- Name of an existing service account for `separate` migrations. Required and distinct from the runtime account for AWS or Azure sign-in.
+    # -- Existing service account for `separate` migrations; it must differ from the runtime account. Required for AWS or Azure sign-in.
     # @section -- 05. Database
     serviceAccountName: ""
     # @ignored
@@ -428,8 +429,7 @@ database:
     resources: {}
     # @ignored
     podAnnotations: {}
-    # -- Migration job pod labels, in addition to the chart's own
-    # (the job doesn't use `podLabels`)
+    # -- Additional migration job pod labels. For inherited Azure sign-in, the job uses the runtime `azure.workload.identity/use` label; other runtime pod labels are not copied.
     # @section -- 05. Database
     podLabels: {}
 

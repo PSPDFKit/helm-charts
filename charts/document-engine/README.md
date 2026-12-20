@@ -580,28 +580,28 @@ Note:
 | [`database.connections`](./values.yaml#L340) | `DATABASE_CONNECTIONS` | `20` |
 | [`database.enabled`](./values.yaml#L334) | Persistent storage enabled | `true` |
 | [`database.engine`](./values.yaml#L337) | Database engine: only `postgres` is currently supported | `"postgres"` |
-| [`database.migrationJob`](./values.yaml#L413) | Database migration jobs. | [...](./values.yaml#L413) |
-| [`database.migrationJob.credentials`](./values.yaml#L421) | `inherit` uses the runtime login; `separate` uses dedicated migration credentials. Requires an enabled database and migration job. When null, token authentication uses `inherit`, and password authentication keeps the legacy login and Secret sources. | `nil` |
-| [`database.migrationJob.enabled`](./values.yaml#L416) | If `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container | `false` |
-| [`database.migrationJob.podLabels`](./values.yaml#L434) | Migration job pod labels, in addition to the chart's own (the job doesn't use `podLabels`) | `{}` |
-| [`database.migrationJob.serviceAccountName`](./values.yaml#L424) | Name of an existing service account for `separate` migrations. Required and distinct from the runtime account for AWS or Azure sign-in. | `""` |
+| [`database.migrationJob`](./values.yaml#L414) | Database migration jobs. | [...](./values.yaml#L414) |
+| [`database.migrationJob.credentials`](./values.yaml#L422) | `inherit` uses the runtime login; `separate` uses dedicated migration credentials. Requires an enabled database and migration job. When null, token authentication uses `inherit`, and password authentication keeps the legacy login and Secret sources. | `nil` |
+| [`database.migrationJob.enabled`](./values.yaml#L417) | If `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container | `false` |
+| [`database.migrationJob.podLabels`](./values.yaml#L434) | Additional migration job pod labels. For inherited Azure sign-in, the job uses the runtime `azure.workload.identity/use` label; other runtime pod labels are not copied. | `{}` |
+| [`database.migrationJob.serviceAccountName`](./values.yaml#L425) | Existing service account for `separate` migrations; it must differ from the runtime account. Required for AWS or Azure sign-in. | `""` |
 | [`database.postgres`](./values.yaml#L345) | PostgreSQL database settings | [...](./values.yaml#L345) |
-| [`database.postgres.adminPassword`](./values.yaml#L374) | `PG_ADMIN_PASSWORD`, only with `auth: password`. Ignored with inherited migration credentials. Defaults to `despair` for legacy and inline migrations. | `nil` |
-| [`database.postgres.adminUsername`](./values.yaml#L371) | `PG_ADMIN_USER`. Ignored with inherited migration credentials. Defaults to `postgres` for legacy and inline migrations. | `nil` |
+| [`database.postgres.adminPassword`](./values.yaml#L374) | `PG_ADMIN_PASSWORD`, only with `auth: password`. Required for generated separate password credentials and ignored for inherited credentials. Defaults to `despair` for legacy and inline migrations. | `nil` |
+| [`database.postgres.adminUsername`](./values.yaml#L371) | `PG_ADMIN_USER`. Required for generated separate credentials and ignored for inherited credentials. Defaults to `postgres` for legacy and inline migrations. | `nil` |
 | [`database.postgres.auth`](./values.yaml#L362) | How Document Engine signs in to PostgreSQL (`PGAUTH`): `password`, `azure` (a Microsoft Entra token, for Azure Database for PostgreSQL) or `aws` (an IAM token, for Amazon RDS and Aurora PostgreSQL). `azure` and `aws` render neither `PGPASSWORD` nor `PG_ADMIN_PASSWORD`, and need `tls.enabled`, `tls.verify` and `tls.hostVerify`. See [Token sign-in to PostgreSQL](#token-sign-in-to-postgresql) | `"password"` |
 | [`database.postgres.database`](./values.yaml#L354) | `PGDATABASE` | `"document-engine"` |
-| [`database.postgres.externalAdminSecretName`](./values.yaml#L384) | External secret for administrative database credentials, used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD`. Not allowed with inherited migration credentials. | `""` |
-| [`database.postgres.externalSecretName`](./values.yaml#L379) | Use external secret for database credentials. `PGUSER` and, with `auth: password`, `PGPASSWORD` must be provided and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL` | `""` |
+| [`database.postgres.externalAdminSecretName`](./values.yaml#L385) | External secret for administrative database credentials, used for migrations: `PG_ADMIN_USER` and, with `auth: password`, `PG_ADMIN_PASSWORD`. Not allowed with inherited migration credentials. With `separate`, only the job imports this Secret, and it may also contain `PG_OPERATION_USER`. | `""` |
+| [`database.postgres.externalSecretName`](./values.yaml#L380) | Use external secret for database credentials. `PGUSER` and, with `auth: password`, `PGPASSWORD` must be provided and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL`. For `separate` migrations, set database and TLS settings in chart values; the job reads only `PGUSER` from this Secret. | `""` |
 | [`database.postgres.host`](./values.yaml#L348) | `PGHOST`, if not set, and `cloudNativePG.enabled`, will rely on the Cluster | `""` |
 | [`database.postgres.password`](./values.yaml#L368) | `PGPASSWORD`, only with `auth: password` | `"despair"` |
 | [`database.postgres.port`](./values.yaml#L351) | `PGPORT` | `5432` |
-| [`database.postgres.tls`](./values.yaml#L389) | TLS settings | [...](./values.yaml#L389) |
-| [`database.postgres.tls.commonName`](./values.yaml#L402) | Common name for the certificate (`PGSSL_CERT_COMMON_NAME`), defaults to `PGHOST` value | `""` |
-| [`database.postgres.tls.enabled`](./values.yaml#L392) | Enable TLS (`PGSSL`) | `false` |
-| [`database.postgres.tls.hostVerify`](./values.yaml#L398) | Negated `PGSSL_DISABLE_HOSTNAME_VERIFY` | `true` |
-| [`database.postgres.tls.trustBundle`](./values.yaml#L406) | Trust bundle for PostgreSQL, sets `PGSSL_CA_CERTS`, mutually exclusive with `trustFileName` and takes precedence | `""` |
-| [`database.postgres.tls.trustFileName`](./values.yaml#L409) | Path from `certificateTrust.customCertificates`, wraps around `PGSSL_CA_CERT_PATH` | `""` |
-| [`database.postgres.tls.verify`](./values.yaml#L395) | Negated `PGSSL_DISABLE_VERIFY` | `true` |
+| [`database.postgres.tls`](./values.yaml#L390) | TLS settings | [...](./values.yaml#L390) |
+| [`database.postgres.tls.commonName`](./values.yaml#L403) | Common name for the certificate (`PGSSL_CERT_COMMON_NAME`), defaults to `PGHOST` value | `""` |
+| [`database.postgres.tls.enabled`](./values.yaml#L393) | Enable TLS (`PGSSL`) | `false` |
+| [`database.postgres.tls.hostVerify`](./values.yaml#L399) | Negated `PGSSL_DISABLE_HOSTNAME_VERIFY` | `true` |
+| [`database.postgres.tls.trustBundle`](./values.yaml#L407) | Trust bundle for PostgreSQL, sets `PGSSL_CA_CERTS`, mutually exclusive with `trustFileName` and takes precedence | `""` |
+| [`database.postgres.tls.trustFileName`](./values.yaml#L410) | Path from `certificateTrust.customCertificates`, wraps around `PGSSL_CA_CERT_PATH` | `""` |
+| [`database.postgres.tls.verify`](./values.yaml#L396) | Negated `PGSSL_DISABLE_VERIFY` | `true` |
 | [`database.postgres.username`](./values.yaml#L365) | `PGUSER` | `"postgres"` |
 
 ### Document lifecycle

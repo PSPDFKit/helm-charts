@@ -25,8 +25,8 @@ spec:
       {{- end }}
       labels:
         {{- include "document-engine.migrationSelectorLabels" . | nindent 8 }}
-      {{- with .Values.database.migrationJob.podLabels }}
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "document-engine.database.migrationPodLabels" (dict "root" . "mode" $credentialMode)) }}
+        {{- . | nindent 8 }}
       {{- end }}
     spec:
       restartPolicy: Never
@@ -34,7 +34,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "document-engine.serviceAccountName" . }}
+      serviceAccountName: {{ include "document-engine.database.migrationServiceAccountName" . | quote }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if .Values.initContainers }}

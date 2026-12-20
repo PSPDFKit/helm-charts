@@ -4,7 +4,7 @@ import unittest
 
 import yaml
 
-from test_document_engine_database_auth import JOB, TLS, documents, render, secret_data
+from test_document_engine_database_auth import JOB, TLS, documents, find, render, secret_data
 
 
 def pod(docs, kind):
@@ -121,7 +121,7 @@ class MigrationCredentialsTest(unittest.TestCase):
         self.assertIn("migrationJob.serviceAccountName", result.stderr)
 
     def test_inherit_rejects_shared_admin_overrides(self):
-        for name in ("PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS"):
+        for name in ("PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS", "PGAUTH"):
             with self.subTest(name=name):
                 values = migration_values(migrationJob={"enabled": True, "credentials": "inherit"})
                 result = render("-f", "-", "--set", f"extraEnvs[0].name={name},extraEnvs[0].value=other",
@@ -264,7 +264,7 @@ class MigrationCredentialsTest(unittest.TestCase):
                     self.assertIn("migration credentials", result.stderr)
 
     def test_separate_rejects_direct_shared_login_overrides(self):
-        for name in ("PGPASSWORD", "PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS", "PG_RUNTIME_USER"):
+        for name in ("PGPASSWORD", "PG_ADMIN_USER", "PG_ADMIN_PASSWORD", "PG_MIGRATION_CREDENTIALS", "PG_RUNTIME_USER", "PGAUTH"):
             with self.subTest(name=name):
                 values = separate_values(extraEnvs=[{"name": name, "value": "override"}])
                 result = render("-f", "-", values=values)
@@ -361,6 +361,121 @@ class MigrationCredentialsTest(unittest.TestCase):
 
         self.assertNotEqual(annotations("old", "admin"), annotations("new", "admin"))
         self.assertEqual(annotations("old", "admin"), annotations("old", "admin-new"))
+
+    def test_cloud_identity(self):
+        for auth, annotation, extra_env in (
+            ("aws", "eks.amazonaws.com/role-arn", {"name": "PG_AWS_REGION", "value": "eu-west-1"}),
+            ("azure", "azure.workload.identity/client-id", {"name": "PG_AZURE_SCOPE", "value": "https://database.example/.default"}),
+        ):
+            labels = {"azure.workload.identity/use": "true"} if auth == "azure" else {}
+            for generated in (True, False):
+                with self.subTest(auth=auth, generated=generated):
+                    postgres = {
+                        "auth": auth, "host": "postgres.example", "database": "de-db",
+                        "tls": {"trustFileName": "database-ca.pem"},
+                    }
+                    if generated:
+                        postgres.update(externalSecretName="", externalAdminSecretName="", username="app", adminUsername="migrator")
+                    docs = documents(*TLS, "-f", "-", values=separate_values(
+                        postgres=postgres,
+                        job={"serviceAccountName": "de-migrate", "podLabels": {**labels, "identity-lane": "migration"}},
+                        serviceAccount={"name": "de-runtime", "annotations": {annotation: "runtime-identity"}},
+                        extraEnvs=[extra_env],
+                        podLabels={**labels, "identity-lane": "runtime"},
+                        certificateTrust={"customCertificates": [{
+                            "name": "database", "path": "database-ca.pem", "configMap": {"name": "de-ca", "key": "root.pem"},
+                        }]},
+                    ))
+                    app, job = pod(docs, "Deployment"), pod(docs, "Job")
+                    self.assertEqual(app["spec"]["serviceAccountName"], "de-runtime")
+                    self.assertEqual(job["spec"]["serviceAccountName"], "de-migrate")
+                    self.assertEqual(app["metadata"]["labels"]["identity-lane"], "runtime")
+                    self.assertEqual(job["metadata"]["labels"]["identity-lane"], "migration")
+                    accounts = [d["metadata"] for d in docs if d["kind"] == "ServiceAccount"]
+                    self.assertEqual([account["name"] for account in accounts], ["de-runtime"])
+                    self.assertEqual(accounts[0]["annotations"], {annotation: "runtime-identity"})
+                    cfg = find(docs, "ConfigMap")["data"]
+                    self.assertEqual(cfg["PGAUTH"], auth)
+                    self.assertEqual(cfg["PGHOST"], "postgres.example")
+                    self.assertEqual(cfg["PGDATABASE"], "de-db")
+                    self.assertEqual(cfg["PGSSL"], "true")
+                    self.assertEqual(cfg["PGSSL_DISABLE_VERIFY"], "false")
+                    self.assertEqual(cfg["PGSSL_DISABLE_HOSTNAME_VERIFY"], "false")
+                    for kind in ("Deployment", "Job"):
+                        if labels:
+                            self.assertEqual(pod(docs, kind)["metadata"]["labels"]["azure.workload.identity/use"], "true")
+                        self.assertIn(extra_env, container(docs, kind)["env"])
+                        self.assertIn(cfg["PGSSL_CA_CERT_PATH"], [mount["mountPath"] for mount in container(docs, kind)["volumeMounts"]])
+                        self.assertFalse({"PG_ADMIN_PASSWORD", "PGPASSWORD"} & env(docs, kind).keys())
+                    if generated:
+                        self.assertEqual(secret_data(docs, "de-document-engine-db-runtime"), {"PGUSER": "app"})
+                        self.assertEqual(secret_data(docs, "de-document-engine-db-admin"), {"PG_ADMIN_USER": "migrator"})
+
+    def test_cloud_identity_rejects_missing_or_reused_account(self):
+        for auth in ("aws", "azure"):
+            for account, root in (
+                (None, {}),
+                ("de-runtime", {"serviceAccount": {"name": "de-runtime"}}),
+                ("de-alias", {"fullnameOverride": "de-alias"}),
+                ("default", {"serviceAccount": {"create": False}}),
+            ):
+                with self.subTest(auth=auth, account=account, root=root):
+                    job = {"serviceAccountName": account} if account is not None else {}
+                    result = render(*TLS, "-f", "-", values=separate_values(postgres={"auth": auth}, job=job, **root))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("database.migrationJob.serviceAccountName", result.stderr)
+
+    def test_cloud_identity_rejects_shared_override(self):
+        for auth, names in (
+            ("aws", ("PG_AWS_ACCESS_KEY_ID", "PG_AWS_SECRET_ACCESS_KEY", "PG_AWS_ROLE_ARN", "PG_AWS_EXTERNAL_ID",
+                     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE",
+                     "AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "PGAUTH")),
+            ("azure", ("PG_AZURE_CLIENT_ID", "PG_AZURE_CLIENT_SECRET", "PG_AZURE_TENANT_ID", "PG_AZURE_CLIENT_CERTIFICATE_PATH",
+                       "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_CLIENT_CERTIFICATE_PATH", "AZURE_TENANT_ID",
+                       "AZURE_FEDERATED_TOKEN_FILE", "IDENTITY_ENDPOINT", "IDENTITY_HEADER", "IDENTITY_SERVER_THUMBPRINT",
+                       "IMDS_ENDPOINT", "MSI_ENDPOINT", "PGAUTH")),
+        ):
+            for name in names:
+                with self.subTest(auth=auth, name=name):
+                    result = render(*TLS, "-f", "-", values=separate_values(
+                        postgres={"auth": auth}, job={"serviceAccountName": "de-migrate"},
+                        extraEnvs=[{"name": name, "valueFrom": secret_key_ref("identity", "setting")}],
+                    ))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"extraEnvs may not set {name}", result.stderr)
+
+    def test_inherit_token_rejects_shared_password(self):
+        result = render(*TLS, *JOB, "--set", "database.postgres.auth=azure",
+                        "--set", "extraEnvs[0].name=PGPASSWORD,extraEnvs[0].value=ignored")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("extraEnvs may not set PGPASSWORD", result.stderr)
+
+    def test_inherit_uses_runtime_azure_identity_label_without_selecting_job_as_app(self):
+        docs = documents(*TLS, *JOB, "--set", "database.postgres.auth=azure",
+                         "--set-string", r"podLabels.azure\.workload\.identity/use=true,podLabels.app-only=value",
+                         "--set-string", "database.migrationJob.podLabels.job-only=value")
+        app, job = pod(docs, "Deployment"), pod(docs, "Job")
+        self.assertEqual(app["spec"]["serviceAccountName"], job["spec"]["serviceAccountName"])
+        self.assertEqual(job["metadata"]["labels"].get("azure.workload.identity/use"), "true")
+        self.assertEqual(job["metadata"]["labels"]["job-only"], "value")
+        self.assertNotIn("app-only", job["metadata"]["labels"])
+        self.assertNotIn("app.kubernetes.io/name", job["metadata"]["labels"])
+
+    def test_inherit_azure_allows_null_label_maps(self):
+        docs = documents(*TLS, *JOB, "--set", "database.postgres.auth=azure,podLabels=null,deploymentExtraSelectorLabels=null")
+        self.assertNotIn("azure.workload.identity/use", pod(docs, "Job")["metadata"]["labels"])
+
+    def test_inherit_rejects_conflicting_azure_identity_label(self):
+        label = r"azure\.workload\.identity/use"
+        result = render(*TLS, *JOB, "--set", "database.postgres.auth=azure",
+                        "--set-string", f"podLabels.{label}=true,database.migrationJob.podLabels.{label}=false")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("azure.workload.identity/use", result.stderr)
+
+    def test_password_migration_can_use_dedicated_service_account(self):
+        docs = documents("-f", "-", values=separate_values(job={"serviceAccountName": "de-migrate"}))
+        self.assertEqual(pod(docs, "Job")["spec"]["serviceAccountName"], "de-migrate")
+        self.assertEqual(pod(docs, "Deployment")["spec"]["serviceAccountName"], "de-document-engine")
 
     def test_inline_token_auth_retains_current_login(self):
         docs = documents(*TLS, "--set", "database.postgres.auth=aws,database.postgres.adminUsername=inline-admin")

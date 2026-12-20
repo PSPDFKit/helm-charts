@@ -79,6 +79,28 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
+{{- define "document-engine.database.migrationServiceAccountName" -}}
+  {{- .Values.database.migrationJob.serviceAccountName | default (include "document-engine.serviceAccountName" .) -}}
+{{- end -}}
+
+{{- define "document-engine.database.migrationPodLabels" -}}
+  {{- $labels := deepCopy (.root.Values.database.migrationJob.podLabels | default dict) -}}
+  {{- if and (eq .mode "inherit") (eq .root.Values.database.postgres.auth "azure") -}}
+    {{- $key := "azure.workload.identity/use" -}}
+    {{- $runtime := mergeOverwrite (dict) (.root.Values.podLabels | default dict) (.root.Values.deploymentExtraSelectorLabels | default dict) -}}
+    {{- $value := get $runtime $key -}}
+    {{- if and (hasKey $labels $key) (ne (toString (get $labels $key)) (toString $value)) -}}
+      {{- fail "database.migrationJob.podLabels azure.workload.identity/use must match the runtime label with inherited migration credentials" -}}
+    {{- end -}}
+    {{- if hasKey $runtime $key -}}
+      {{- $_ := set $labels $key $value -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $labels -}}
+    {{- toYaml $labels -}}
+  {{- end -}}
+{{- end -}}
+
 {{/*
 License secret name
 */}}
@@ -224,9 +246,21 @@ leaves it, means password.
     {{- include "document-engine.database.validateSeparateCredentials" . -}}
   {{- end -}}
   {{- if ne $mode "legacy" -}}
-    {{- $reserved := list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" -}}
+    {{- $reserved := list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" "PGAUTH" -}}
+    {{- if or (eq $mode "separate") (eq (include "document-engine.database.tokenAuth" .) "true") -}}
+      {{- $reserved = append $reserved "PGPASSWORD" -}}
+    {{- end -}}
     {{- if eq $mode "separate" -}}
-      {{- $reserved = concat $reserved (list "PGPASSWORD" "PG_RUNTIME_USER") -}}
+      {{- $reserved = append $reserved "PG_RUNTIME_USER" -}}
+      {{- if eq .Values.database.postgres.auth "aws" -}}
+        {{- $reserved = concat $reserved (list "PG_AWS_ACCESS_KEY_ID" "PG_AWS_SECRET_ACCESS_KEY" "PG_AWS_ROLE_ARN" "PG_AWS_EXTERNAL_ID"
+              "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_SESSION_TOKEN" "AWS_ROLE_ARN" "AWS_WEB_IDENTITY_TOKEN_FILE"
+              "AWS_CONTAINER_CREDENTIALS_FULL_URI" "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") -}}
+      {{- else if eq .Values.database.postgres.auth "azure" -}}
+        {{- $reserved = concat $reserved (list "PG_AZURE_CLIENT_ID" "PG_AZURE_CLIENT_SECRET" "PG_AZURE_TENANT_ID" "PG_AZURE_CLIENT_CERTIFICATE_PATH"
+              "AZURE_CLIENT_ID" "AZURE_CLIENT_SECRET" "AZURE_CLIENT_CERTIFICATE_PATH" "AZURE_TENANT_ID" "AZURE_FEDERATED_TOKEN_FILE"
+              "IDENTITY_ENDPOINT" "IDENTITY_HEADER" "IDENTITY_SERVER_THUMBPRINT" "IMDS_ENDPOINT" "MSI_ENDPOINT") -}}
+      {{- end -}}
     {{- end -}}
     {{- range .Values.extraEnvs -}}
       {{- if has .name $reserved -}}
@@ -256,8 +290,13 @@ PGPASSWORD: {{ .Values.database.postgres.password | b64enc | quote }}
   {{- $postgres := .Values.database.postgres -}}
   {{- $runtime := include "document-engine.database.runtimeSecretName" . -}}
   {{- $admin := include "document-engine.database.adminSecretName" . -}}
-  {{- if eq (include "document-engine.database.tokenAuth" .) "true" -}}
-    {{- fail "separate migration credentials for token authentication are not supported" -}}
+  {{- $jobAccount := .Values.database.migrationJob.serviceAccountName | default "" -}}
+  {{- $tokenAuth := eq (include "document-engine.database.tokenAuth" .) "true" -}}
+  {{- if and $tokenAuth (not $jobAccount) -}}
+    {{- fail "database.migrationJob.serviceAccountName is required for separate migration credentials with token authentication" -}}
+  {{- end -}}
+  {{- if and $jobAccount (eq $jobAccount (include "document-engine.serviceAccountName" .)) -}}
+    {{- fail "database.migrationJob.serviceAccountName must be distinct from the runtime service account" -}}
   {{- end -}}
   {{- $common := include "document-engine.fullname" . -}}
   {{- if or (eq $admin $runtime) (eq $admin $common) (eq $runtime $common) -}}
@@ -267,7 +306,7 @@ PGPASSWORD: {{ .Values.database.postgres.password | b64enc | quote }}
     {{- if not $postgres.adminUsername -}}
       {{- fail "database.postgres.adminUsername must be specified for generated separate migration credentials" -}}
     {{- end -}}
-    {{- if and (eq (include "document-engine.database.tokenAuth" .) "false") (not $postgres.adminPassword) -}}
+    {{- if and (not $tokenAuth) (not $postgres.adminPassword) -}}
       {{- fail "database.postgres.adminPassword must be specified for generated separate migration credentials with password authentication" -}}
     {{- end -}}
   {{- end -}}
