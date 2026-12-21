@@ -111,6 +111,27 @@ class MigrationCredentialsTest(unittest.TestCase):
                     for key in required:
                         self.assertEqual(entries["DE_CHECK_" + key]["valueFrom"], secret_key_ref("runtime-db", key))
 
+    def test_separate_requires_external_runtime_keys_only_on_application(self):
+        for kind in ("Deployment", "StatefulSet"):
+            for auth in ("password", "aws", "azure"):
+                with self.subTest(kind=kind, auth=auth):
+                    values = separate_values(
+                        workloadType=kind, postgres={"auth": auth},
+                        job={"serviceAccountName": "de-migrate"},
+                        extraEnvFrom=[{"secretRef": {"name": "later-env"}}],
+                    )
+                    docs = documents(*TLS, "-f", "-", values=values)
+                    for workload in (kind, "Job"):
+                        entries = env(docs, workload)
+                        self.assertFalse({"PGUSER", "PGPASSWORD"} & entries.keys())
+                        refs = {name: e["valueFrom"] for name, e in entries.items()
+                                if e.get("valueFrom", {}).get("secretKeyRef", {}).get("name") == "db-runtime"}
+                        if workload == "Job":
+                            self.assertEqual(refs, {"PG_RUNTIME_USER": secret_key_ref("db-runtime", "PGUSER")})
+                        else:
+                            keys = ["PGUSER", "PGPASSWORD"] if auth == "password" else ["PGUSER"]
+                            self.assertEqual(refs, {"DE_CHECK_" + k: secret_key_ref("db-runtime", k) for k in keys})
+
     def test_separate_rejects_reused_admin_defaults(self):
         for user, password in (("postgres", "despair"), ("postgres", "new"), ("migrator", "despair")):
             with self.subTest(user=user):

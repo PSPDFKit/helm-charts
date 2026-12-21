@@ -60,8 +60,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       env:
-      {{- if and (eq $credentialMode "inherit") .Values.database.postgres.externalSecretName }}
-        {{- include "document-engine.database.inheritedKeyChecks" . | nindent 8 }}
+      {{- if and (ne $credentialMode "legacy") .Values.database.postgres.externalSecretName }}
+        {{- include "document-engine.database.runtimeKeyChecks" . | nindent 8 }}
       {{- end }}
         - name: POD_IP
           valueFrom:

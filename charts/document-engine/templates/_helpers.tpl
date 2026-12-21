@@ -220,7 +220,7 @@ leaves it, means password.
 {{- end -}}
 
 {{/* Require Secret keys without overriding later envFrom sources. The entrypoint discards these checks. */}}
-{{- define "document-engine.database.inheritedKeyChecks" -}}
+{{- define "document-engine.database.runtimeKeyChecks" -}}
   {{- $secret := .Values.database.postgres.externalSecretName -}}
   {{- $keys := list "PGUSER" -}}
   {{- if eq (include "document-engine.database.tokenAuth" .) "false" -}}

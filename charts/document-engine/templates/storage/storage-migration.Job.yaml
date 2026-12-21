@@ -63,7 +63,7 @@ spec:
           {{- end }}
           env:
           {{- if and (eq $credentialMode "inherit") .Values.database.postgres.externalSecretName }}
-            {{- include "document-engine.database.inheritedKeyChecks" . | nindent 12 }}
+            {{- include "document-engine.database.runtimeKeyChecks" . | nindent 12 }}
           {{- end }}
           {{- if .Values.documentEngineLicense.externalSecret.name }}
             - name: ACTIVATION_KEY
