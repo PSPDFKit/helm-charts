@@ -219,6 +219,22 @@ leaves it, means password.
   {{- end -}}
 {{- end -}}
 
+{{/* Require Secret keys without overriding later envFrom sources. The entrypoint discards these checks. */}}
+{{- define "document-engine.database.inheritedKeyChecks" -}}
+  {{- $secret := .Values.database.postgres.externalSecretName -}}
+  {{- $keys := list "PGUSER" -}}
+  {{- if eq (include "document-engine.database.tokenAuth" .) "false" -}}
+    {{- $keys = append $keys "PGPASSWORD" -}}
+  {{- end -}}
+  {{- range $keys }}
+- name: DE_CHECK_{{ . }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret | quote }}
+      key: {{ . }}
+  {{- end -}}
+{{- end -}}
+
 {{- define "document-engine.database.migrationCredentials" -}}
   {{- $job := .Values.database.migrationJob -}}
   {{- $mode := $job.credentials -}}
@@ -246,7 +262,11 @@ leaves it, means password.
     {{- include "document-engine.database.validateSeparateCredentials" . -}}
   {{- end -}}
   {{- if ne $mode "legacy" -}}
-    {{- $reserved := list "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" "PG_RUNTIME_USER" "PGAUTH" -}}
+    {{- $version := regexFind "^v?[0-9]+[.][0-9]+[.][0-9]+" (.Values.image.tag | default "" | toString) -}}
+    {{- if and $version (semverCompare "<1.22.0" $version) -}}
+      {{- fail "database migration credentials require Document Engine 1.22.0 or later; update image.tag" -}}
+    {{- end -}}
+    {{- $reserved := list "DE_CHECK_PGUSER" "DE_CHECK_PGPASSWORD" "PG_ADMIN_USER" "PG_ADMIN_PASSWORD" "PG_MIGRATION_CREDENTIALS" "PG_RUNTIME_USER" "PGAUTH" -}}
     {{- if or (eq $mode "separate") (eq (include "document-engine.database.tokenAuth" .) "true") -}}
       {{- $reserved = append $reserved "PGPASSWORD" -}}
     {{- end -}}
@@ -302,6 +322,9 @@ PGPASSWORD: {{ .Values.database.postgres.password | b64enc | quote }}
     {{- fail "separate migration credentials require distinct runtime, admin, and common Secret names" -}}
   {{- end -}}
   {{- if not $postgres.externalAdminSecretName -}}
+    {{- if or (eq $postgres.adminUsername "postgres") (and (not $tokenAuth) (eq $postgres.adminPassword "despair")) -}}
+      {{- fail "separate migration credentials cannot use legacy admin defaults; set non-default credentials or externalAdminSecretName" -}}
+    {{- end -}}
     {{- if not $postgres.adminUsername -}}
       {{- fail "database.postgres.adminUsername must be specified for generated separate migration credentials" -}}
     {{- end -}}

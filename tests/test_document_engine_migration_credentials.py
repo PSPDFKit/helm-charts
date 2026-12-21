@@ -91,6 +91,45 @@ class MigrationCredentialsTest(unittest.TestCase):
                         self.assertEqual(env(docs, "Job")["PG_MIGRATION_CREDENTIALS"]["value"], "inherit")
                         self.assertNotIn("PG_MIGRATION_CREDENTIALS", env(docs, workload))
 
+    def test_inherit_requires_external_keys_without_overriding_envfrom(self):
+        for auth in ("password", "aws", "azure"):
+            values = yaml.safe_dump({
+                "database": {
+                    "migrationJob": {"enabled": True, "credentials": "inherit"},
+                    "postgres": {"auth": auth, "externalSecretName": "runtime-db"},
+                },
+                "extraEnvFrom": [{"secretRef": {"name": "later-env"}}],
+            })
+            docs = documents(*TLS, "-f", "-", values=values)
+            for kind in ("Deployment", "Job"):
+                with self.subTest(auth=auth, kind=kind):
+                    entries = env(docs, kind)
+                    self.assertFalse({"PGUSER", "PGPASSWORD"} & entries.keys())
+                    required = {"PGUSER"} if auth != "password" else {"PGUSER", "PGPASSWORD"}
+                    self.assertEqual({e["valueFrom"]["secretKeyRef"]["key"]
+                                      for e in entries.values() if e["name"].startswith("DE_CHECK_PG")}, required)
+                    for key in required:
+                        self.assertEqual(entries["DE_CHECK_" + key]["valueFrom"], secret_key_ref("runtime-db", key))
+
+    def test_separate_rejects_reused_admin_defaults(self):
+        for user, password in (("postgres", "despair"), ("postgres", "new"), ("migrator", "despair")):
+            with self.subTest(user=user):
+                values = migration_values(migrationJob={"enabled": True, "credentials": "separate"},
+                                          postgres={"adminUsername": user, "adminPassword": password})
+                result = render("-f", "-", values=values)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("externalAdminSecretName", result.stderr)
+
+    def test_migration_modes_reject_old_image_pins(self):
+        for tag in ("1.21.0", "v1.20.4", "1.21.0-1"):
+            with self.subTest(tag=tag):
+                result = render(*JOB, "--set", "database.migrationJob.credentials=inherit", "--set-string", f"image.tag={tag}")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("1.22.0", result.stderr)
+        for tag in ("1.22.0", "1.23.0", "custom"):
+            documents(*JOB, "--set", "database.migrationJob.credentials=inherit", "--set-string", f"image.tag={tag}")
+        documents(*JOB, "--set-string", "image.tag=1.21.0")
+
     def test_inherit_does_not_use_explicit_admin_values(self):
         for user, password in (("app", "app-password"), ("other", "other-password")):
             with self.subTest(user=user):

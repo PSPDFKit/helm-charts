@@ -213,7 +213,7 @@ database:
       azure.workload.identity/use: "true"
 ```
 
-For separate logins, set the host, database and TLS in chart values. Use distinct `externalSecretName` (`PGUSER`) and `externalAdminSecretName` (`PG_ADMIN_USER`) under `database.postgres`, or set `username` and `adminUsername` as above. With password authentication, include `PGPASSWORD` and `PG_ADMIN_PASSWORD` in their respective Secrets or set `password` and `adminPassword`. Keep credentials out of shared environment sources and volumes. Helm can't inspect external Secret contents or cloud permissions.
+For separate logins, set the host, database and TLS in chart values. Use distinct `externalSecretName` (`PGUSER`) and `externalAdminSecretName` (`PG_ADMIN_USER`) under `database.postgres`, or set `username` and `adminUsername` as above. With password authentication, include `PGPASSWORD` and `PG_ADMIN_PASSWORD` in their respective Secrets or set `password` and `adminPassword`. When switching to `separate`, don’t reuse legacy admin defaults. Supply non-default credentials or a dedicated admin Secret, including on upgrades with `--reuse-values`. Keep credentials out of shared environment sources and volumes. Helm can't inspect external Secret contents or cloud permissions.
 
 The job grants access to the runtime role by default. A separate job reads only `PGUSER` from the runtime Secret as a fallback if the job has no `PGUSER`. To override the recipient, set `PG_OPERATION_USER` in the migration Secret or `extraEnvs`. Preserve explicit access for any rollback login. Allow database and identity endpoint access from both workloads; `networkPolicy.extraEgress` covers only application pods. To retry a failed job, correct the settings and run the Helm upgrade again.
 
