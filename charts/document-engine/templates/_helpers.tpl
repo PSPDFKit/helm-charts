@@ -227,6 +227,51 @@ CloudNativePG
 {{- end -}}
 
 {{/*
+Start of the envFrom list of the Document Engine pods and the migration job. A later entry overrides an earlier one
+*/}}
+{{- define "document-engine.envFrom.base" -}}
+- configMapRef:
+    name: {{ include "document-engine.fullname" . }}
+- secretRef:
+    name: {{ include "document-engine.fullname" . }}
+{{- if and .Values.database.enabled
+           .Values.database.postgres.externalSecretName }}
+- secretRef:
+    name: {{ .Values.database.postgres.externalSecretName }}
+{{- end }}
+{{- if and .Values.database.enabled
+           .Values.database.migrationJob.enabled
+           .Values.database.postgres.externalAdminSecretName }}
+- secretRef:
+    name: {{ .Values.database.postgres.externalAdminSecretName }}
+{{- end }}
+{{- end }}
+
+{{/*
+End of the same envFrom list. The migration job needs the remote source Secrets too: Document Engine checks
+the remote source settings of the ConfigMap in every command
+*/}}
+{{- define "document-engine.envFrom.extra" -}}
+{{- with .Values.remoteSources }}
+{{- with .s3 }}
+{{- with .externalSecretName }}
+- secretRef:
+    name: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- with .azure }}
+{{- with .externalSecretName }}
+- secretRef:
+    name: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- with .Values.extraEnvFrom }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{/*
 Whether the workload type is StatefulSet
 */}}
 {{- define "document-engine.isStatefulSet" -}}

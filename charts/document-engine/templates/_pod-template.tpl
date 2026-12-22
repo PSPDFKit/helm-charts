@@ -32,21 +32,7 @@ spec:
   containers:
     - name: {{ .Chart.Name }}
       envFrom:
-        - configMapRef:
-            name: {{ include "document-engine.fullname" . }}
-        - secretRef:
-            name: {{ include "document-engine.fullname" . }}
-      {{- if and .Values.database.enabled
-                 .Values.database.postgres.externalSecretName }}
-        - secretRef:
-            name: {{ .Values.database.postgres.externalSecretName }}
-      {{- end }}
-      {{- if and .Values.database.enabled
-                 .Values.database.migrationJob.enabled
-                 .Values.database.postgres.externalAdminSecretName  }}
-        - secretRef:
-            name: {{ .Values.database.postgres.externalAdminSecretName }}
-      {{- end }}
+        {{- include "document-engine.envFrom.base" . | nindent 8 }}
       {{- with .Values.assetStorage }}
         {{- if and (eq (include "document-engine.storage.s3.enabled" $) "true")
                    .s3.externalSecretName }}
@@ -64,22 +50,8 @@ spec:
             name: {{ .redis.externalSecretName  }}
         {{- end }}
       {{- end }}
-      {{- with .Values.remoteSources }}
-        {{- with .s3 }}
-        {{- with .externalSecretName }}
-        - secretRef:
-            name: {{ . | quote }}
-        {{- end }}
-        {{- end }}
-        {{- with .azure }}
-        {{- with .externalSecretName }}
-        - secretRef:
-            name: {{ . | quote }}
-        {{- end }}
-        {{- end }}
-      {{- end }}
-      {{- with .Values.extraEnvFrom }}
-        {{- toYaml . | nindent 8 }}
+      {{- with include "document-engine.envFrom.extra" . }}
+        {{- . | trim | nindent 8 }}
       {{- end }}
       env:
         - name: POD_IP

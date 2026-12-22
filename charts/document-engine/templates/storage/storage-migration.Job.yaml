@@ -42,19 +42,7 @@ spec:
       containers:
         - name: {{ .Chart.Name }}
           envFrom:
-            - configMapRef:
-                name: {{ include "document-engine.fullname" . }}
-            - secretRef:
-                name: {{ include "document-engine.fullname" . }}
-          {{- if .Values.database.postgres.externalSecretName }}
-            - secretRef:
-                name: {{ .Values.database.postgres.externalSecretName }}
-          {{- end }}
-          {{- if .Values.database.postgres.externalAdminSecretName  }}
-            - secretRef:
-                name: {{ .Values.database.postgres.externalAdminSecretName }}
-          {{- end }}
-
+            {{- include "document-engine.envFrom.base" . | nindent 12 }}
           {{- if and .Values.assetStorage.redis.enabled 
                      .Values.assetStorage.redis.externalSecretName }}
             - secretRef:
@@ -65,22 +53,8 @@ spec:
             - secretRef:
                 name: {{ .Values.assetStorage.s3.externalSecretName }}
           {{- end }}
-          {{- with .Values.remoteSources }}
-            {{- with .s3 }}
-            {{- with .externalSecretName }}
-            - secretRef:
-                name: {{ . | quote }}
-            {{- end }}
-            {{- end }}
-            {{- with .azure }}
-            {{- with .externalSecretName }}
-            - secretRef:
-                name: {{ . | quote }}
-            {{- end }}
-            {{- end }}
-          {{- end }}
-          {{- with .Values.extraEnvFrom }}
-            {{- toYaml . | nindent 12 }}
+          {{- with include "document-engine.envFrom.extra" . }}
+            {{- . | trim | nindent 12 }}
           {{- end }}
           env:
           {{- if .Values.documentEngineLicense.externalSecret.name }}

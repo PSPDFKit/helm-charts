@@ -81,13 +81,62 @@ class DefaultsTest(unittest.TestCase):
 
 
 class OlderValuesTest(unittest.TestCase):
-    """`helm upgrade --reuse-values` from a chart without `remoteSources`."""
+    """`helm upgrade --reuse-values` from a chart without the new values."""
 
     def test_renders_without_remote_sources(self):
         for unset in ("remoteSources", "remoteSources.s3", "remoteSources.azure"):
             with self.subTest(unset=unset):
                 result = helm_template("--set", f"{unset}=null", *MIGRATION)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_renders_without_the_azure_service_principal(self):
+        unset = [f"assetStorage.azure.{key}=null"
+                 for key in ("tenantId", "clientId", "clientSecret", "clientCertificatePath")]
+        result = helm_template(*AZURE_ASSETS, *MIGRATION, "--set", "remoteSources=null",
+                               "--set", ",".join(unset))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class SecretOrderTest(unittest.TestCase):
+    """Every external Secret set. A later `envFrom` entry overrides an earlier one."""
+
+    ARGS = [
+        *MIGRATION,
+        *flags("database.postgres", externalSecretName="database", externalAdminSecretName="admin"),
+        "--set", "assetStorage.backendType=s3",
+        "--set", "assetStorage.backendFallback.enabled=true",
+        "--set", "assetStorage.backendFallback.enabledAzure=true",
+        "--set", "assetStorage.redis.enabled=true",
+        *flags("assetStorage", **{"s3.externalSecretName": "s3", "azure.externalSecretName": "azure",
+                                  "redis.externalSecretName": "redis"}),
+        *flags("remoteSources", **{"s3.externalSecretName": "remote-s3",
+                                   "azure.externalSecretName": "remote-azure"}),
+        "--set", "extraEnvFrom[0].secretRef.name=extra",
+    ]
+    START = ["de-document-engine", "database", "admin"]
+    END = ["remote-s3", "remote-azure", "extra"]
+
+    def test_pod(self):
+        for template, workload in (("templates/deployment.yaml", "Deployment"),
+                                   ("templates/statefulset.yaml", "StatefulSet")):
+            with self.subTest(workload=workload):
+                self.assertEqual(
+                    secret_refs(template, *self.ARGS, "--set", f"workloadType={workload}"),
+                    [*self.START, "s3", "azure", "redis", *self.END])
+
+    def test_password_migration_job(self):
+        self.assertEqual(secret_refs(MIGRATION_JOB, *self.ARGS),
+                         [*self.START, "redis", "s3", *self.END])
+
+    def test_pod_without_the_migration_job_loads_no_admin_secret(self):
+        args = [*self.ARGS, "--set", "database.migrationJob.enabled=false"]
+        self.assertNotIn("admin", secret_refs("templates/deployment.yaml", *args))
+
+    def test_pod_without_a_database_loads_no_database_secret(self):
+        args = [*self.ARGS, "--set", "database.enabled=false"]
+        refs = secret_refs("templates/deployment.yaml", *args)
+        self.assertNotIn("database", refs)
+        self.assertNotIn("admin", refs)
 
 
 class S3RemoteSourceTest(unittest.TestCase):
@@ -134,7 +183,6 @@ class S3RemoteSourceTest(unittest.TestCase):
         result = helm_template(*flags("remoteSources.s3", scheme="ftp://"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("/remoteSources/s3/scheme", result.stderr)
-
 
     def test_external_secret_name_stays_a_string(self):
         args = flags("remoteSources.s3", externalSecretName="123")
