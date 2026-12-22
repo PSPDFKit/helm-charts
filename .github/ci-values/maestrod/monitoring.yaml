@@ -1,0 +1,4 @@
+observability:
+  metrics:
+    serviceMonitor:
+      enabled: true

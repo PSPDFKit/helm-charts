@@ -1,0 +1,9 @@
+gateway:
+  enabled: true
+  gateway:
+    enabled: true
+    gatewayClassName: example
+    listeners:
+      - name: http
+        protocol: HTTP
+        port: 80
