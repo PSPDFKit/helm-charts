@@ -570,9 +570,9 @@ assetStorage:
     # Mount it from a Kubernetes Secret with `extraVolumes` and `extraVolumeMounts`. Not with `clientSecret`. Needs Document Engine 1.22.0 or later.
     # @section -- 07. Asset storage
     clientCertificatePath: ""
-    # -- External secret name. Must contain
-    # `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_ACCOUNT_KEY` and `AZURE_CLIENT_SECRET`
-    # if they are needed, and _may_ set other values
+    # -- External secret name. When set, the chart ignores `accountName`, `accountKey`, `connectionString` and `clientSecret`.
+    # The Secret must contain `AZURE_STORAGE_ACCOUNT_NAME` or `AZURE_STORAGE_ACCOUNT_CONNECTION_STRING`,
+    # and `AZURE_STORAGE_ACCOUNT_KEY` or `AZURE_CLIENT_SECRET` if they are needed. It _may_ set other values
     # @section -- 07. Asset storage
     # @ignored
     externalSecretName: ""
@@ -640,7 +640,8 @@ assetStorage:
 # from an S3 bucket or an Azure Blob container when they are created.
 # `config.allowRemoteDocuments` must list the source, for example `url,s3,azure`: `true` allows URLs only.
 # Needs Document Engine 1.22.0 or later. Without these values, Document Engine reads remote sources
-# with its own cloud identity, for example IRSA, EKS Pod Identity or AKS workload identity.
+# with its own cloud identity, for example IRSA, EKS Pod Identity or AKS workload identity,
+# or with asset storage's Azure service principal if there is one.
 # @section -- 11. Remote sources
 # @notationType -- none
 remoteSources:
@@ -682,11 +683,11 @@ remoteSources:
     # When set, the chart Secret holds no S3 remote source keys.
     # @section -- 11. Remote sources
     externalSecretName: ""
-  # -- (object) Azure remote source. Asset storage's account key, connection string, client secret and certificate are never used for it.
-  # Without credentials here, it uses the platform identity, which keeps `assetStorage.azure.tenantId`, and keeps
-  # `assetStorage.azure.clientId` unless asset storage has a service principal. Set `clientId` here to choose another identity.
-  # Set an account name and key, or a service principal (`tenantId`, `clientId`, and `clientSecret` or `clientCertificatePath`),
-  # or `clientId` alone to choose the platform identity, or nothing to use the platform identity.
+  # -- (object) Azure remote source. Set an account name and key, or a service principal (`tenantId`, `clientId`, and
+  # `clientSecret` or `clientCertificatePath`), or `clientId` alone to choose the platform identity.
+  # With nothing set, it uses asset storage's Microsoft Entra identity: its service principal if it has one, else the platform identity.
+  # That identity can read the asset container, so set a separate one here to keep callers away from the assets.
+  # Asset storage's account key, also the one in its connection string, is never used for it.
   # @section -- 11. Remote sources
   # @notationType -- none
   azure:

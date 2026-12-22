@@ -194,6 +194,11 @@ Remote sources (`remoteSources`, `config.allowRemoteDocuments`) and Microsoft En
 
 `config.allowRemoteDocuments: true` allows URL remote sources only. To create documents from S3 or Azure Blob Storage, list them, for example `url,s3,azure`.
 
+| Consumer | Uses the pod's identity when | Its own settings | Note |
+|---|---|---|---|
+| Asset storage | No key, connection string or service principal is set | `assetStorage.s3.*`, `assetStorage.azure.*` | |
+| Remote sources | Nothing of its own is set | `remoteSources.*` | On Azure, it inherits asset storage's service principal, and can then read the asset container |
+
 ### AWS
 
 * **IRSA:** annotate the service account with the IAM role, and leave the S3 keys empty:
@@ -204,8 +209,9 @@ Remote sources (`remoteSources`, `config.allowRemoteDocuments`) and Microsoft En
       eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/document-engine
   ```
 
-* **EKS Pod Identity:** create a Pod Identity association for the chart's service account. The chart needs no annotation.
+* **EKS Pod Identity:** create a Pod Identity association for the chart's service account. The chart needs no annotation. Needs Document Engine 1.22.0 or later.
 * To read remote sources with another role, set `remoteSources.s3.roleArn` (and `remoteSources.s3.externalId` if its trust policy requires one).
+  With EKS Pod Identity, the trust policy of that role must also allow `sts:TagSession`, in a statement without the `sts:ExternalId` condition. Otherwise AWS denies access.
 
 ### Azure
 
@@ -222,6 +228,12 @@ Remote sources (`remoteSources`, `config.allowRemoteDocuments`) and Microsoft En
   For asset storage, set `assetStorage.azure.accountName` and `assetStorage.azure.container`, and no key or connection string.
 * **Service principal:** set `tenantId`, `clientId`, and `clientSecret` or `clientCertificatePath`, under `assetStorage.azure` or `remoteSources.azure`.
   Mount a certificate file from a Kubernetes Secret with `extraVolumes` and `extraVolumeMounts`: it holds the private key.
+  With `assetStorage.azure.externalSecretName`, the chart ignores `assetStorage.azure.accountName`, `accountKey`, `connectionString` and `clientSecret`:
+  the Secret must hold `AZURE_STORAGE_ACCOUNT_NAME` or `AZURE_STORAGE_ACCOUNT_CONNECTION_STRING`, and `AZURE_CLIENT_SECRET` if you use a client secret.
+  Leave out `AZURE_STORAGE_ACCOUNT_KEY`, and `AccountKey` in the connection string: Document Engine uses an account key instead of the service principal.
+
+Without settings of its own, the Azure remote source uses the same Microsoft Entra identity as asset storage, its service principal included.
+Everyone who can create documents can then read the asset container. To keep them apart, give the remote source its own identity under `remoteSources.azure`.
 
 > [!WARNING]
 > The workload identity webhook sets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` on the container, and those win over the chart's values.
