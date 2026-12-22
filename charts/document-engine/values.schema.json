@@ -768,8 +768,22 @@
             "resources": {
               "type": "object"
             },
+            "serviceAccount": {
+              "type": "object",
+              "properties": {
+                "annotations": {
+                  "type": "object"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
             "ttlSecondsAfterFinished": {
               "type": "integer"
+            },
+            "username": {
+              "type": "string"
             }
           }
         },
@@ -781,6 +795,14 @@
             },
             "adminUsername": {
               "type": "string"
+            },
+            "auth": {
+              "type": "string",
+              "enum": [
+                "password",
+                "azure",
+                "aws"
+              ]
             },
             "database": {
               "type": "string"

@@ -85,6 +85,8 @@ data:
 # Database
 #
 {{- if .Values.database.enabled }}
+{{- include "document-engine.database.validate" . }}
+{{- $token := include "document-engine.database.tokenAuth" . }}
 {{- with .Values.database }}
   DATABASE_CONNECTIONS: {{ .connections | quote }}
 {{-   if .migrationJob.enabled }}
@@ -106,7 +108,10 @@ data:
 {{-     with .database }}
   PGDATABASE: {{ . | quote }}
 {{-     end }}
-{{-     if .tls.enabled }}
+{{-     if $token }}
+  PGAUTH: {{ .auth | quote }}
+{{-     end }}
+{{-     if or .tls.enabled $token }}
   PGSSL: "true"
   PGSSL_DISABLE_VERIFY: {{ not .tls.verify | quote }}
   PGSSL_DISABLE_HOSTNAME_VERIFY: {{ not .tls.hostVerify | quote }}

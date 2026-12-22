@@ -80,6 +80,76 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Service account manifest. Takes a dict: root (the chart context), name, annotations
+*/}}
+{{- define "document-engine.serviceAccount" -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "document-engine.labels" .root | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{/*
+"true" when PostgreSQL sign-in uses a cloud token instead of a password
+*/}}
+{{- define "document-engine.database.tokenAuth" -}}
+{{- if has .Values.database.postgres.auth (list "azure" "aws") }}true{{ end }}
+{{- end }}
+
+{{/*
+Migration job name. Token sign-in: one job per release revision, at most 63 characters
+*/}}
+{{- define "document-engine.migrationJob.name" -}}
+{{- $name := include "document-engine.fullname" . }}
+{{- if include "document-engine.database.tokenAuth" . }}
+{{- $suffix := printf "-db-migration-%v" .Release.Revision }}
+{{- if gt (add (len $name) (len $suffix)) 63 }}
+{{- $name = printf "%s-%s" (trunc (int (sub 54 (len $suffix))) $name | trimSuffix "-") (sha256sum $name | trunc 8) }}
+{{- end }}
+{{- printf "%s%s" $name $suffix }}
+{{- else }}
+{{- printf "%s-db-migration" $name }}
+{{- end }}
+{{- end }}
+
+{{/*
+Fail on sign-in settings that conflict or are incomplete
+*/}}
+{{- define "document-engine.database.validate" -}}
+{{- $job := .Values.database.migrationJob }}
+{{- $account := ($job.serviceAccount).name }}
+{{- $token := include "document-engine.database.tokenAuth" . }}
+{{- if and $token .Values.database.postgres.externalAdminSecretName }}
+{{- fail "database.postgres.externalAdminSecretName needs auth: password. Use database.migrationJob.username instead" }}
+{{- end }}
+{{- if and $job.username (not $token) }}
+{{- fail "database.migrationJob.username needs database.postgres.auth: azure or aws. With a password, use database.postgres.adminUsername" }}
+{{- end }}
+{{- if and $job.username (not $job.enabled) }}
+{{- fail "database.migrationJob.username needs database.migrationJob.enabled: true" }}
+{{- end }}
+{{- if ne (empty $job.username) (empty $account) }}
+{{- fail "Set database.migrationJob.username and database.migrationJob.serviceAccount.name together" }}
+{{- end }}
+{{- if and $account (eq $account (include "document-engine.serviceAccountName" .)) }}
+{{- fail "database.migrationJob.serviceAccount.name must differ from the application's service account" }}
+{{- end }}
+{{- if $job.username }}
+{{- range .Values.extraEnvs }}
+{{- if eq .name "PG_ADMIN_USER" }}
+{{- fail "Remove PG_ADMIN_USER from extraEnvs: with database.migrationJob.username it would also change the application's login" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 License secret name
 */}}
 {{- define "document-engine.license.secret.name" -}}

@@ -352,6 +352,11 @@ database:
     # -- `PGDATABASE`
     # @section -- 05. Database
     database: document-engine
+    # -- How Document Engine signs in (`PGAUTH`): `password`, `azure` (Microsoft Entra ID)
+    # or `aws` (IAM). `azure` and `aws` use no password and always turn on TLS.
+    # See [PostgreSQL without a password](#postgresql-without-a-password)
+    # @section -- 05. Database
+    auth: password  # @schema enum: [password, azure, aws]
     # -- `PGUSER`
     # @section -- 05. Database
     username: postgres
@@ -365,12 +370,12 @@ database:
     # @section -- 05. Database
     adminPassword: despair
     # -- Use external secret for database credentials.
-    # `PGUSER` and `PGPASSWORD` must be provided
+    # `PGUSER` must be provided, and `PGPASSWORD` with `auth: password`,
     # and, if not defined: `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSL`
     # @section -- 05. Database
     externalSecretName: ""
     # -- External secret for administrative database credentials,
-    # used for migrations: `PG_ADMIN_USER` and `PG_ADMIN_PASSWORD`
+    # used for migrations with `auth: password`: `PG_ADMIN_USER` and `PG_ADMIN_PASSWORD`
     # @section -- 05. Database
     externalAdminSecretName: ""
     # -- (object) TLS settings
@@ -405,6 +410,18 @@ database:
     # -- It `true`, results in `ENABLE_DATABASE_MIGRATIONS=false` in the main Document Engine container
     # @section -- 05. Database
     enabled: false
+    # -- PostgreSQL role for migrations, with `auth: azure` or `auth: aws`.
+    # Empty: the job uses the application's role and service account
+    # @section -- 05. Database
+    username: ""
+    serviceAccount:
+      # -- Service account of the job, required with `username`.
+      # The chart creates it when the top-level `serviceAccount.create` is `true`
+      # @section -- 05. Database
+      name: ""
+      # -- Annotations of the job's service account, such as its cloud identity
+      # @section -- 05. Database
+      annotations: {}
     # @ignored
     ttlSecondsAfterFinished: 300
     # @ignored
