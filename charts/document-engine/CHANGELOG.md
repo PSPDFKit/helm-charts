@@ -253,7 +253,9 @@
 
 ## 8.13.0 (unreleased)
 
-* The database migration Job now loads `database.postgres.externalSecretName`, before `externalAdminSecretName`. Before, unless `PGUSER` was also set elsewhere, the Job had no role to grant permissions to and failed. The grant also revokes the `PUBLIC` role's access to the database and its tables, so other roles that use the database need their own grants. If that Secret sets `PGHOST`, `PGPORT`, `PGDATABASE` or `PGSSL`, the Job now uses those values, as the application pods do.
+* Fixed the database migration Job failing when `database.postgres.externalSecretName` is set. The Job didn't load that Secret, so it had no `PGUSER` to grant permissions to. It now loads it before `externalAdminSecretName`.
+  * If the Secret sets `PGHOST`, `PGPORT`, `PGDATABASE` or `PGSSL`, the Job now uses those values, as the application pods do.
+  * The grant also revokes the `PUBLIC` role's access to the database and its tables, so other roles that use the database need their own grants.
 * Document Engine 1.22.0.
 
 ## 8.12.1 (2026-12-18)
