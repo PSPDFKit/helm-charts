@@ -114,6 +114,7 @@ Functions {
 * [Using this chart](#using-this-chart)
 * [Database and asset storage](#database-and-asset-storage)
   * [PostgreSQL](#postgresql)
+  * [PostgreSQL without a password](#postgresql-without-a-password)
   * [Object storage](#object-storage)
   * [Cloud identity](#cloud-identity)
   * [Rendering cache](#rendering-cache)
@@ -177,6 +178,94 @@ However, the chart suggests generation of PostgreSQL Cluster custom resource pro
 
 CloudNativePG is not the only possible solution, and we recommend to also consider [StackGres](https://stackgres.io/), [Zalando Postgres Operator](https://github.com/zalando/postgres-operator).
 
+### PostgreSQL without a password
+
+With `database.postgres.auth` set to `azure` or `aws`, Document Engine 1.22.0 or later signs in to PostgreSQL with a token from Microsoft Entra ID or AWS IAM. The chart then sets `PGAUTH`, always turns on TLS, and generates no database password.
+
+In the examples, the application and the migration job have separate identities. The application signs in as `de-runtime`, which needs only to read and write data. The migration job signs in as `de-migrate`, which changes the database schema. The chart creates both service accounts; with `serviceAccount.create: false`, create them yourself. See [Cloud identity](#cloud-identity) for how pods get their identity.
+
+First create the two cloud identities and the two PostgreSQL roles. See [PostgreSQL cloud authentication](https://www.nutrient.io/guides/document-engine/configuration/postgresql-cloud-authentication/), which also covers moving an existing database to a separate migration role.
+
+Azure Database for PostgreSQL, with AKS workload identity:
+
+```yaml
+cloudNativePG:
+  enabled: false
+serviceAccount:
+  name: de-runtime
+  annotations:
+    azure.workload.identity/client-id: "<runtime client ID>"
+podLabels:
+  azure.workload.identity/use: "true"
+database:
+  postgres:
+    auth: azure
+    host: example.postgres.database.azure.com
+    username: de-runtime
+  migrationJob:
+    enabled: true
+    username: de-migrate
+    serviceAccount:
+      name: de-migrate
+      annotations:
+        azure.workload.identity/client-id: "<migration client ID>"
+```
+
+Amazon RDS or Aurora, with EKS IAM roles for service accounts. With EKS Pod Identity, leave out the annotations. Document Engine needs the RDS certificate authorities, so create this ConfigMap first:
+
+```shell
+kubectl create namespace document-engine
+curl -fsSLO https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+kubectl create configmap rds-ca --namespace document-engine --from-file=global-bundle.pem
+```
+
+```yaml
+cloudNativePG:
+  enabled: false
+serviceAccount:
+  name: de-runtime
+  annotations:
+    eks.amazonaws.com/role-arn: "<runtime role ARN>"
+certificateTrust:
+  customCertificates:
+    - name: rds
+      path: rds-ca.pem
+      configMap:
+        name: rds-ca
+        key: global-bundle.pem
+database:
+  postgres:
+    auth: aws
+    host: example.abc123.eu-west-1.rds.amazonaws.com
+    username: de-runtime
+    tls:
+      trustFileName: rds-ca.pem
+  migrationJob:
+    enabled: true
+    username: de-migrate
+    serviceAccount:
+      name: de-migrate
+      annotations:
+        eks.amazonaws.com/role-arn: "<migration role ARN>"
+```
+
+Set `PG_AWS_REGION` in `extraEnvs` if the pods have no `AWS_REGION`, or if the database is in another region.
+
+Install with the [command above](#installing-document-engine), in the namespace that both cloud identities trust, and add `--wait --wait-for-jobs --cleanup-on-fail --timeout 15m`. The application restarts until the migrations finish. If the command fails, check that no migration job is still running before you try again.
+
+To use one login for both, leave out `migrationJob`. The application then migrates the database when it starts, so its role needs the permissions of the migration role. On Azure, these include `azure_pg_admin`.
+
+Limits:
+
+* The application and the migration job both get `extraEnvs`, `extraEnvFrom` and most external Secrets. With separate logins, don't use any of them to set an identity: `AZURE_CLIENT_ID`, the `PG_AZURE_*` variables, or the `PG_AWS_*` keys and role. `PG_AWS_REGION` is fine.
+* With separate logins on Azure, use workload identity for asset storage too, as in the example. If asset storage needs a service principal, the application also signs in to PostgreSQL as that principal:
+  * Set `database.postgres.username` to its role, and the principal under `assetStorage.azure`. Don't set `AZURE_CLIENT_SECRET` or `AZURE_CLIENT_CERTIFICATE_PATH` in `extraEnvs`: the chart sets both to empty on the migration job, and Helm 4 refuses to install a variable that is set twice.
+  * Move the `azure.workload.identity/use` label from `podLabels` to `database.migrationJob.podLabels`, so that only the migration job uses workload identity.
+* The migration job also runs the `initContainers` and `sidecars` of the application, with its volumes, under the job's identity. A sidecar that doesn't exit keeps the job from completing. Define it in `initContainers` with `restartPolicy: Always` instead (Kubernetes 1.29 or later).
+* Keep `PGAUTH`, `PGSSL`, `PG_ADMIN_USER`, `PG_ADMIN_PASSWORD` and `PG_OPERATION_USER` out of external Secrets.
+* `helm rollback` runs the migration job of the restored revision again. It doesn't undo a schema change.
+* Helm gives the migration job a new name on each upgrade. Argo CD and `helm template` don't, so delete the old job there before you change the Document Engine version or a value that the job uses, and when grants must run again. If a new version's migrations don't run, the application doesn't start.
+
 ## Object storage
 
 To offload the bulk of binary storage from the database, 
@@ -189,7 +278,7 @@ However, this chart does not attempt to manage Garage resources directly.
 
 ## Cloud identity
 
-Document Engine can read S3 or Azure Blob Storage, for asset storage and for remote sources, with the pod's own cloud identity instead of keys.
+With the pod's own cloud identity instead of keys or passwords, Document Engine can read S3 or Azure Blob Storage, for asset storage and for remote sources, and [sign in to PostgreSQL](#postgresql-without-a-password).
 Remote sources (`remoteSources`, `config.allowRemoteDocuments`) and Microsoft Entra credentials for Azure asset storage need Document Engine 1.22.0 or later.
 
 `config.allowRemoteDocuments: true` allows URL remote sources only. To create documents from S3 or Azure Blob Storage, list them, for example `url,s3,azure`.
@@ -198,6 +287,8 @@ Remote sources (`remoteSources`, `config.allowRemoteDocuments`) and Microsoft En
 |---|---|---|---|
 | Asset storage | No key, connection string or service principal is set | `assetStorage.s3.*`, `assetStorage.azure.*` | |
 | Remote sources | Nothing of its own is set | `remoteSources.*` | On Azure, it inherits asset storage's service principal, and can then read the asset container |
+| PostgreSQL, application | `database.postgres.auth` is `azure` or `aws` | None in the chart | If asset storage uses a service principal, it signs in as that principal: `database.postgres.username` must be its role |
+| PostgreSQL, migration job with its own login | `database.migrationJob.serviceAccount` has a cloud identity, and no `PG_AZURE_*` or `PG_AWS_*` identity is set | `database.migrationJob.*` | Never uses asset storage's service principal. On Azure, it takes the `azure.workload.identity/use` label from the top-level `podLabels`. If the application doesn't have the label, set it in `database.migrationJob.podLabels` |
 
 ### AWS
 
