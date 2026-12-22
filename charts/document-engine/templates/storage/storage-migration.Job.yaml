@@ -46,6 +46,10 @@ spec:
                 name: {{ include "document-engine.fullname" . }}
             - secretRef:
                 name: {{ include "document-engine.fullname" . }}
+          {{- if .Values.database.postgres.externalSecretName }}
+            - secretRef:
+                name: {{ .Values.database.postgres.externalSecretName }}
+          {{- end }}
           {{- if .Values.database.postgres.externalAdminSecretName  }}
             - secretRef:
                 name: {{ .Values.database.postgres.externalAdminSecretName }}

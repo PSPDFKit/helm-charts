@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.12.2 (2026-12-22)](#8122-2026-12-22)
   - [8.12.1 (2026-12-18)](#8121-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
@@ -249,6 +250,12 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.12.2 (2026-12-22)
+
+* Fixed the database migration Job failing when `database.postgres.externalSecretName` is set. The Job didn't load that Secret, so it had no `PGUSER` to grant permissions to. It now loads it before `externalAdminSecretName`.
+  * If the Secret sets `PGHOST`, `PGPORT`, `PGDATABASE` or `PGSSL`, the Job now uses those values, as the application pods do.
+  * The grant also revokes the `PUBLIC` role's access to the database and its tables, so other roles that use the database need their own grants.
 
 ## 8.12.1 (2026-12-18)
 
