@@ -71,6 +71,15 @@
             "apiUrl": {
               "type": "string"
             },
+            "clientCertificatePath": {
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string"
+            },
+            "clientSecret": {
+              "type": "string"
+            },
             "connectionString": {
               "type": "string"
             },
@@ -78,6 +87,9 @@
               "type": "string"
             },
             "externalSecretName": {
+              "type": "string"
+            },
+            "tenantId": {
               "type": "string"
             }
           }
@@ -756,8 +768,22 @@
             "resources": {
               "type": "object"
             },
+            "serviceAccount": {
+              "type": "object",
+              "properties": {
+                "annotations": {
+                  "type": "object"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
             "ttlSecondsAfterFinished": {
               "type": "integer"
+            },
+            "username": {
+              "type": "string"
             }
           }
         },
@@ -769,6 +795,14 @@
             },
             "adminUsername": {
               "type": "string"
+            },
+            "auth": {
+              "type": "string",
+              "enum": [
+                "password",
+                "azure",
+                "aws"
+              ]
             },
             "database": {
               "type": "string"
@@ -1496,6 +1530,77 @@
         },
         "timeoutSeconds": {
           "type": "integer"
+        }
+      }
+    },
+    "remoteSources": {
+      "type": "object",
+      "properties": {
+        "azure": {
+          "type": "object",
+          "properties": {
+            "accountKey": {
+              "type": "string"
+            },
+            "accountName": {
+              "type": "string"
+            },
+            "clientCertificatePath": {
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string"
+            },
+            "clientSecret": {
+              "type": "string"
+            },
+            "externalSecretName": {
+              "type": "string"
+            },
+            "tenantId": {
+              "type": "string"
+            }
+          }
+        },
+        "s3": {
+          "type": "object",
+          "properties": {
+            "accessKeyId": {
+              "type": "string"
+            },
+            "externalId": {
+              "type": "string"
+            },
+            "externalSecretName": {
+              "type": "string"
+            },
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "region": {
+              "type": "string"
+            },
+            "roleArn": {
+              "type": "string"
+            },
+            "scheme": {
+              "type": "string",
+              "enum": [
+                "",
+                "http://",
+                "https://"
+              ]
+            },
+            "secretAccessKey": {
+              "type": "string"
+            }
+          }
         }
       }
     },

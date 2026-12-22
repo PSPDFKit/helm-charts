@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.13.0 (unreleased)](#8130-unreleased)
   - [8.12.2 (2026-12-22)](#8122-2026-12-22)
   - [8.12.1 (2026-12-18)](#8121-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
@@ -250,6 +251,16 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.13.0 (unreleased)
+
+* Document Engine 1.22.0.
+* Added `remoteSources.s3` and `remoteSources.azure` for the S3 and Azure Blob Storage remote sources of Document Engine 1.22.0 and later: endpoints, roles and identities go to the ConfigMap, keys and client secrets to the chart Secret, or to your own Secret with `externalSecretName`. Unless `remoteSources.s3.externalSecretName` is set, the chart fails when only one of `remoteSources.s3.accessKeyId` and `remoteSources.s3.secretAccessKey` is set.
+* Added `assetStorage.azure.tenantId`, `clientId`, `clientSecret` and `clientCertificatePath` for Azure asset storage with a Microsoft Entra service principal (Document Engine 1.22.0 and later).
+* Added a README section on cloud identity: IRSA, EKS Pod Identity, AKS workload identity and Azure service principals, and which identity asset storage, remote sources and PostgreSQL sign-in use.
+* Clarified that `assetStorage.azure.externalSecretName` makes the chart ignore `assetStorage.azure.accountName`: the Secret must hold the account name or the connection string.
+* Added `database.postgres.auth`: with `azure` or `aws`, Document Engine signs in to PostgreSQL with a Microsoft Entra ID or AWS IAM token instead of a password. The migration job can have its own login, with `database.migrationJob.username` and `database.migrationJob.serviceAccount`. Needs Document Engine 1.22.0 or later. See [PostgreSQL without a password](https://github.com/PSPDFKit/helm-charts/tree/master/charts/document-engine#postgresql-without-a-password).
+* The defaults of all new values keep the current behavior, so an existing deployment renders the same as before.
 
 ## 8.12.2 (2026-12-22)
 
