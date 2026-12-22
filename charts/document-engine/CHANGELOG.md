@@ -255,6 +255,11 @@
 ## 8.13.0 (unreleased)
 
 * Document Engine 1.22.0.
+* Added `remoteSources.s3` and `remoteSources.azure` for the S3 and Azure Blob Storage remote sources of Document Engine 1.22.0 and later: endpoints, roles and identities go to the ConfigMap, keys and client secrets to the chart Secret, or to your own Secret with `externalSecretName`. Unless `remoteSources.s3.externalSecretName` is set, the chart fails when only one of `remoteSources.s3.accessKeyId` and `remoteSources.s3.secretAccessKey` is set.
+* Added `assetStorage.azure.tenantId`, `clientId`, `clientSecret` and `clientCertificatePath` for Azure asset storage with a Microsoft Entra service principal (Document Engine 1.22.0 and later).
+* Added a README section on cloud identity: IRSA, EKS Pod Identity, AKS workload identity and Azure service principals, and which identity asset storage and remote sources use.
+* Clarified that `assetStorage.azure.externalSecretName` makes the chart ignore `assetStorage.azure.accountName`: the Secret must hold the account name or the connection string.
+* All new values are empty by default, so an existing deployment renders the same as before.
 
 ## 8.12.2 (2026-12-22)
 

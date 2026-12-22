@@ -159,6 +159,17 @@ data:
   AZURE_STORAGE_API_URL: {{ .azure.apiUrl | quote }}
 {{-       end }}
 {{-     end }}
+{{-     if eq (include "document-engine.storage.azure.enabled" $) "true" }}
+{{-       with .azure.tenantId }}
+  AZURE_TENANT_ID: {{ . | quote }}
+{{-       end }}
+{{-       with .azure.clientId }}
+  AZURE_CLIENT_ID: {{ . | quote }}
+{{-       end }}
+{{-       with .azure.clientCertificatePath }}
+  AZURE_CLIENT_CERTIFICATE_PATH: {{ . | quote }}
+{{-       end }}
+{{-     end }}
 {{-     if .redis.enabled }}
   USE_REDIS_CACHE: "true"
 {{-       with .redis }}
@@ -180,6 +191,45 @@ data:
   USE_REDIS_CACHE: "false"
 {{-     end }}
 {{-   end }}
+{{- end }}
+#
+# Remote sources
+#
+{{- with .Values.remoteSources }}
+{{- with .s3 }}
+{{-   with .region }}
+  REMOTE_SOURCE_S3_REGION: {{ . | quote }}
+{{-   end }}
+{{-   with .host }}
+  REMOTE_SOURCE_S3_HOST: {{ . | quote }}
+{{-   end }}
+{{-   with .port }}
+  REMOTE_SOURCE_S3_PORT: {{ . | toString | quote }}
+{{-   end }}
+{{-   with .scheme }}
+  REMOTE_SOURCE_S3_SCHEME: {{ . | quote }}
+{{-   end }}
+{{-   with .roleArn }}
+  REMOTE_SOURCE_S3_ROLE_ARN: {{ . | quote }}
+{{-   end }}
+{{-   with .externalId }}
+  REMOTE_SOURCE_S3_EXTERNAL_ID: {{ . | quote }}
+{{-   end }}
+{{- end }}
+{{- with .azure }}
+{{-   with .accountName }}
+  REMOTE_SOURCE_AZURE_ACCOUNT_NAME: {{ . | quote }}
+{{-   end }}
+{{-   with .tenantId }}
+  REMOTE_SOURCE_AZURE_TENANT_ID: {{ . | quote }}
+{{-   end }}
+{{-   with .clientId }}
+  REMOTE_SOURCE_AZURE_CLIENT_ID: {{ . | quote }}
+{{-   end }}
+{{-   with .clientCertificatePath }}
+  REMOTE_SOURCE_AZURE_CLIENT_CERTIFICATE_PATH: {{ . | quote }}
+{{-   end }}
+{{- end }}
 {{- end }}
 #
 # Digital Signatures
