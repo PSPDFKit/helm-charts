@@ -10,7 +10,9 @@ data:
 {{- end }}
   PSPDFKIT_WORKER_POOL_SIZE: {{ .Values.config.workerPoolSize | quote }}
   PORT: {{ .Values.config.port | quote }}
-  SERVER_REQUEST_TIMEOUT: {{ mul 1000 .Values.config.requestTimeoutSeconds | quote }}
+{{- with .Values.config.requestTimeoutSeconds }}
+  SERVER_REQUEST_TIMEOUT: {{ mul 1000 . | quote }}
+{{- end }}
   PSPDFKIT_WORKER_TIMEOUT: {{ mul 1000 .Values.config.workerTimeoutSeconds | quote }}
   PSPDFKITD_READ_TIMEOUT: {{ mul 1000 .Values.config.daemonReadTimeoutSeconds | quote }}
   PSPDFKITD_WRITE_TIMEOUT: {{ mul 1000 .Values.config.daemonWriteTimeoutSeconds | quote }}
