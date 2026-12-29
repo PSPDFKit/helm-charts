@@ -63,7 +63,7 @@
 
 ### Updated
 
-- Updated maestrod appVersion to `1.19.0`.
+- Updated maestrod appVersion to `1.20.0`.
 
 ## 1.0.3 (2026-12-14)
 
