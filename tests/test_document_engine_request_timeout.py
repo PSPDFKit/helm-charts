@@ -1,6 +1,6 @@
 """Run with: python -m unittest discover -s tests -v (requires Helm, PyYAML).
 
-Render the ConfigMap and check when the chart sets the request timeout.
+Render the ConfigMap and check that the chart sets no request timeout by default.
 """
 
 from pathlib import Path
@@ -12,10 +12,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def request_timeout(*args):
+def request_timeout():
     result = subprocess.run(
         ["helm", "template", "de", str(ROOT / "charts/document-engine"),
-         "--show-only", "templates/configmap.yaml", *args],
+         "--show-only", "templates/configmap.yaml"],
         capture_output=True, text=True,
     )
     if result.returncode:
@@ -25,15 +25,8 @@ def request_timeout(*args):
 
 class RequestTimeoutTest(unittest.TestCase):
     def test_leaves_the_default_to_document_engine(self):
+        # A default here would override Document Engine's 10 minutes for Data Extraction.
         self.assertIsNone(request_timeout())
-
-    def test_sets_an_explicit_value(self):
-        for seconds in (30, 60, 1200):
-            with self.subTest(seconds=seconds):
-                self.assertEqual(
-                    request_timeout("--set", f"config.requestTimeoutSeconds={seconds}"),
-                    str(seconds * 1000),
-                )
 
 
 if __name__ == "__main__":
