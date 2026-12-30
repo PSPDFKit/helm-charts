@@ -1,0 +1,6 @@
+dependencies:
+- name: document-engine
+  repository: https://pspdfkit.github.io/helm-charts
+  version: 8.12.0
+digest: sha256:6f25b151eca3dd0dea3fdd6b4fcc232fb1e492cb834c4fd30af6d02d7f7023ce
+generated: "2026-12-18T18:56:04.593321+01:00"
