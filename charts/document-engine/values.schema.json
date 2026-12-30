@@ -629,7 +629,11 @@
           "type": "boolean"
         },
         "requestTimeoutSeconds": {
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
         },
         "search": {
           "type": "object",

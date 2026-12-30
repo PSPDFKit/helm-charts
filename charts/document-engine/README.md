@@ -592,7 +592,7 @@ Note:
 | [`config.remoteUrlFetch.allowedHosts`](./values.yaml#L226) | `REMOTE_URL_FETCH_ALLOWED_HOSTS` — comma-separated DNS hostnames or wildcard DNS patterns. | `none` |
 | [`config.remoteUrlFetch.policy`](./values.yaml#L222) | `REMOTE_URL_FETCH_POLICY` | `"public_only"` |
 | [`config.replaceSecretsFromEnv`](./values.yaml#L298) | `REPLACE_SECRETS_FROM_ENV` — whether to consider environment variables, values and secrets for `JWT_PUBLIC_KEY`, `SECRET_KEY_BASE` and `DASHBOARD_PASSWORD` | `true` |
-| [`config.requestTimeoutSeconds`](./values.yaml#L88) | Full request timeout in seconds (`SERVER_REQUEST_TIMEOUT`). Should be smaller than `terminationGracePeriodSeconds`, so a request cannot still be running when Kubernetes sends `SIGKILL`. | `60` |
+| [`config.requestTimeoutSeconds`](./values.yaml#L88) | Full request timeout in seconds (`SERVER_REQUEST_TIMEOUT`), for every request. Not set by default, so Document Engine uses its own defaults: 60 seconds, and from 1.22.0 on 600 seconds for Data Extraction requests. Timeouts of an ingress, gateway or load balancer in front of Document Engine should be longer. Should be smaller than `terminationGracePeriodSeconds`, so a request cannot still be running when Kubernetes sends `SIGKILL`. | `nil` |
 | [`config.search`](./values.yaml#L238) | Full-text search settings. | [...](./values.yaml#L238) |
 | [`config.search.ftsBuildOnWrite`](./values.yaml#L250) | `SEARCH_FTS_BUILD_ON_WRITE` | `false` |
 | [`config.search.ftsEnabled`](./values.yaml#L241) | `SEARCH_FTS_ENABLED` | `false` |

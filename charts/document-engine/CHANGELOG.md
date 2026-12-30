@@ -260,7 +260,8 @@
 * Added a README section on cloud identity: IRSA, EKS Pod Identity, AKS workload identity and Azure service principals, and which identity asset storage, remote sources and PostgreSQL sign-in use.
 * Clarified that `assetStorage.azure.externalSecretName` makes the chart ignore `assetStorage.azure.accountName`: the Secret must hold the account name or the connection string.
 * Added `database.postgres.auth`: with `azure` or `aws`, Document Engine signs in to PostgreSQL with a Microsoft Entra ID or AWS IAM token instead of a password. The migration job can have its own login, with `database.migrationJob.username` and `database.migrationJob.serviceAccount`. Needs Document Engine 1.22.0 or later. See [PostgreSQL without a password](https://github.com/PSPDFKit/helm-charts/tree/master/charts/document-engine#postgresql-without-a-password).
-* The defaults of all new values keep the current behavior, so an existing deployment renders the same as before.
+* `config.requestTimeoutSeconds` is no longer set by default. Before, the chart set it to `60`, which would override the 10-minute default that Document Engine 1.22.0 has for Data Extraction requests. All other requests, and earlier Document Engine versions, keep their 60-second default. A value you set yourself still applies to every request. `helm upgrade --reuse-values` also keeps the old `60`: use `--reset-then-reuse-values` (Helm 3.14 or later) to get the new default. An ingress, gateway or load balancer in front of Document Engine has its own timeout, which must be longer than 10 minutes for long Data Extraction requests.
+* The defaults of all new values keep the current behavior. An existing deployment renders the same as before, except for `SERVER_REQUEST_TIMEOUT`.
 
 ## 8.12.2 (2026-12-22)
 
