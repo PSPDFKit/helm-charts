@@ -25,9 +25,52 @@ spec:
   serviceAccountName: {{ include "document-engine.serviceAccountName" . }}
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
-  {{- if .Values.initContainers }}
+  {{- $cache := .Values.modelCache }}
+  {{- $prepare := and $cache.enabled (eq $cache.warmup "init") }}
+  {{- if $cache.enabled }}
+    {{- if not (include "document-engine.isStatefulSet" .) }}
+      {{- fail "modelCache requires workloadType=StatefulSet for a private claim per replica" }}
+    {{- end }}
+    {{- if not .Values.image.tag }}
+      {{- fail "modelCache requires an explicit image.tag for Document Engine 1.22.0 or later" }}
+    {{- end }}
+    {{- if not (or .Values.documentEngineLicense.externalSecret.name .Values.documentEngineLicense.activationKey) }}
+      {{- fail "modelCache requires a Data Extraction license via documentEngineLicense" }}
+    {{- end }}
+    {{- if and (eq $cache.profile "gpu") (not (dig "limits" "nvidia.com/gpu" "" (.Values.resources | toJson | fromJson))) }}
+      {{- fail "GPU preparation requires resources.limits.nvidia.com/gpu" }}
+    {{- end }}
+  {{- end }}
+  {{- if or .Values.initContainers $prepare }}
   initContainers:
-    {{ toYaml .Values.initContainers | nindent 4 }}
+    {{- with .Values.initContainers }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if $prepare }}
+    - name: prepare-models
+      image: "{{ .Values.image.repository }}:{{ include "document-engine.imageTag" . }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args: ["/sbin/pspdfkit", "warmup"]
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      resources:
+        {{- toYaml .Values.resources | nindent 8 }}
+      env:
+        - name: ACTIVATION_KEY
+          valueFrom:
+            secretKeyRef:
+              {{- if .Values.documentEngineLicense.externalSecret.name }}
+              name: {{ .Values.documentEngineLicense.externalSecret.name }}
+              key: {{ .Values.documentEngineLicense.externalSecret.key }}
+              {{- else }}
+              name: {{ include "document-engine.fullname" . }}
+              key: ACTIVATION_KEY
+              {{- end }}
+        {{- include "document-engine.modelEnv" . | nindent 8 }}
+      volumeMounts:
+        - name: models
+          mountPath: /models-cache
+    {{- end }}
   {{- end }}
   containers:
     - name: {{ .Chart.Name }}
@@ -117,6 +160,9 @@ spec:
               name: {{ .Values.dashboard.auth.externalSecret.name }}
               key: {{ .Values.dashboard.auth.externalSecret.passwordKey }}
       {{- end }}
+      {{- if $cache.enabled }}
+        {{- include "document-engine.modelEnv" . | nindent 8 }}
+      {{- end }}
       {{- with .Values.extraEnvs }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -150,6 +196,11 @@ spec:
                 (include "document-engine.isStatefulSet" .) }}
       volumeMounts:
         {{- if (include "document-engine.isStatefulSet" .) }}
+        {{- if $cache.enabled }}
+        - name: models
+          mountPath: /models-cache
+          readOnly: {{ not (or $cache.allowDownload (eq $cache.warmup "startup")) }}
+        {{- end }}
         - name: data
           mountPath: {{ .Values.persistence.mountPath }}
         {{- end }}

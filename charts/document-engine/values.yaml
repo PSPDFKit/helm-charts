@@ -1547,3 +1547,28 @@ cloudNativePG:
   # @section -- Z. Storage resource definitions
   networkPolicy:
     enabled: true
+
+# -- (object) Private per-replica model cache for a new StatefulSet. See Data Extraction.
+# @section -- Data Extraction
+# @notationType -- reference
+modelCache:
+  # -- Enable with an explicit Document Engine 1.22.0 or later image tag.
+  # @section -- Data Extraction
+  enabled: false
+  # -- Select CPU or GPU preparation and serving.
+  # @section -- Data Extraction
+  # @schema enum: [cpu, gpu]
+  profile: cpu
+  # -- Prepare in an init container, during startup, or use an already populated claim.
+  # @section -- Data Extraction
+  # @schema enum: [init, startup, none]
+  warmup: init
+  # -- Allow serving to fetch missing resources. Preparation can still download.
+  # @section -- Data Extraction
+  allowDownload: false
+  # -- Capacity of each new private model claim.
+  # @section -- Data Extraction
+  size: 30Gi
+  # -- Leave empty to use the cluster default storage class.
+  # @section -- Data Extraction
+  storageClassName: ""

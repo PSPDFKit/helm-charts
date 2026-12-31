@@ -1224,6 +1224,38 @@
         }
       }
     },
+    "modelCache": {
+      "type": "object",
+      "properties": {
+        "allowDownload": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "cpu",
+            "gpu"
+          ]
+        },
+        "size": {
+          "type": "string"
+        },
+        "storageClassName": {
+          "type": "string"
+        },
+        "warmup": {
+          "type": "string",
+          "enum": [
+            "init",
+            "startup",
+            "none"
+          ]
+        }
+      }
+    },
     "nameOverride": {
       "type": "string"
     },

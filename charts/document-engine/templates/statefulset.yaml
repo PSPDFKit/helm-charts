@@ -56,4 +56,16 @@ spec:
           matchLabels:
             {{- toYaml . | nindent 12 }}
         {{- end }}
+    {{- if .Values.modelCache.enabled }}
+    - metadata:
+        name: models
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.modelCache.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.modelCache.size | quote }}
+    {{- end }}
 {{- end }}

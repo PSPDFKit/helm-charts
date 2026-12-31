@@ -417,3 +417,16 @@ Custom certificate trust volume mounts
 {{-   end }}
 {{- end }}
 {{- end -}}
+
+{{- define "document-engine.modelEnv" -}}
+- name: NEXT_GEN_PROCESSOR_ENGINE_ENABLED
+  value: "true"
+- name: DATA_EXTRACTION_USE_CPU
+  value: {{ eq .Values.modelCache.profile "cpu" | quote }}
+- name: MODELS_CACHE_PATH
+  value: /models-cache
+- name: MODELS_ALLOW_DOWNLOAD
+  value: {{ .Values.modelCache.allowDownload | quote }}
+- name: MODELS_WARMUP_ON_STARTUP
+  value: {{ eq .Values.modelCache.warmup "startup" | quote }}
+{{- end }}

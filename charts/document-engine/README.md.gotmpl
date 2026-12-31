@@ -344,6 +344,78 @@ e.g., [Redis operator](https://ot-container-kit.github.io/redis-operator/guide/)
 It is possible to improve "warm up" time of restarted and new Document Engine pods by enabling [statefulness](#statefulness). 
 Note that the size of the volumes (`persistence.size`) must be larger than the local cache size limit (`assetStorage.localCacheSizeMegabytes`).
 
+## Data Extraction
+
+For a new installation with Document Engine 1.22.0 or later, merge the following
+settings into your existing database, authentication and asset configuration.
+The chart still defaults to 1.21.0. Set `DE_TAG` to a published, verified release
+tag for your registry and architecture. Check the image itself, since the chart
+version label tracks the default app version even when you override the tag.
+
+```yaml
+workloadType: StatefulSet
+documentEngineLicense:
+  externalSecret:
+    name: de-license
+    key: ACTIVATION_KEY
+modelCache:
+  enabled: true
+  profile: cpu
+  warmup: init
+  size: 30Gi
+  allowDownload: false
+```
+
+```sh
+helm upgrade --install document-engine nutrient/document-engine \
+  -f installation.yaml -f models.yaml --set-string image.tag="${DE_TAG:?set the verified release tag}" \
+  --wait --timeout 30m
+```
+
+Use a Data Extraction-enabled Secret in the release namespace. Each replica gets
+a private `models` claim at `/models-cache` in addition to its asset claim.
+Choose a cluster storage class using `modelCache.storageClassName`, or leave it
+empty for the default. Check that both storage classes exist and the pod user can
+write the claims. Budget at least 15 GB available for CPU or 27 GB for GPU per
+cache and plan for overlapping replicas. The init container inherits serving
+resources. Start with at least 2 GiB RAM for CPU or 3 GiB for GPU preparation,
+then size serving memory and GPU memory separately with representative requests.
+
+For GPU, set `modelCache.profile: gpu` and add the following to the serving
+resources. Install a supported NVIDIA driver, runtime and device plugin first.
+Both containers need GPU access. Verify utilization while processing a document.
+
+```yaml
+resources:
+  limits:
+    nvidia.com/gpu: 1
+```
+
+By default the init container runs `pspdfkit warmup` on every pod creation
+before serving starts. It can download missing models even when serving downloads
+are off. Inspect `kubectl logs POD -c prepare-models` for license, connectivity,
+permission or space errors. Retry with exclusive access to that replica's cache.
+With downloads off the serving mount is read-only after init. For offline model
+serving first prepare each replica online, then set `modelCache.warmup: none`
+and retain the claims. Activation and external AI providers may still need a
+network connection. New replicas require their own preparation.
+
+Alternatively, `modelCache.warmup: startup` prepares on the writable serving
+mount. Increase `startupProbe.failureThreshold` so the period times the threshold
+exceeds measured cold preparation plus startup time. The default five attempts
+at five-second intervals may expire during downloads. Adjust rollout timeouts
+too. Test a representative model-dependent request after health checks pass.
+To fetch on demand, set `warmup: none` and `allowDownload: true` under
+`modelCache`. Do not duplicate managed environment variables in `extraEnvs`.
+
+Adding a claim template to an existing StatefulSet is an immutable change.
+Plan a separate release or controlled migration, preserving database, assets,
+Secrets and existing PVCs. Never share a writable model directory between pods.
+For subsequent image, license or profile changes, run init again with the target
+configuration and keep the old cache available for rollback. Route dedicated
+queues only to workers with the intended profile and keep the processing engine
+enabled on admitting API nodes.
+
 ## Integrations
 
 ### AWS ALB integration

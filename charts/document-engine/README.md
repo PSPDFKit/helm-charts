@@ -38,6 +38,7 @@ Document Engine is a backend software for processing documents and powering auto
   * [Metadata](#metadata)
   * [Networking](#networking)
   * [Observability](#observability)
+  * [Data Extraction](#data-extraction)
   * [Pod lifecycle](#pod-lifecycle)
   * [Scheduling](#scheduling)
   * [Storage resource definitions](#storage-resource-definitions)
@@ -48,7 +49,7 @@ Document Engine is a backend software for processing documents and powering auto
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | Nutrient | <support@nutrient.io> | <https://www.nutrient.io> |
 
@@ -260,6 +261,78 @@ e.g., [Redis operator](https://ot-container-kit.github.io/redis-operator/guide/)
 
 It is possible to improve "warm up" time of restarted and new Document Engine pods by enabling [statefulness](#statefulness).
 Note that the size of the volumes (`persistence.size`) must be larger than the local cache size limit (`assetStorage.localCacheSizeMegabytes`).
+
+## Data Extraction
+
+For a new installation with Document Engine 1.22.0 or later, merge the following
+settings into your existing database, authentication and asset configuration.
+The chart still defaults to 1.21.0. Set `DE_TAG` to a published, verified release
+tag for your registry and architecture. Check the image itself, since the chart
+version label tracks the default app version even when you override the tag.
+
+```yaml
+workloadType: StatefulSet
+documentEngineLicense:
+  externalSecret:
+    name: de-license
+    key: ACTIVATION_KEY
+modelCache:
+  enabled: true
+  profile: cpu
+  warmup: init
+  size: 30Gi
+  allowDownload: false
+```
+
+```sh
+helm upgrade --install document-engine nutrient/document-engine \
+  -f installation.yaml -f models.yaml --set-string image.tag="${DE_TAG:?set the verified release tag}" \
+  --wait --timeout 30m
+```
+
+Use a Data Extraction-enabled Secret in the release namespace. Each replica gets
+a private `models` claim at `/models-cache` in addition to its asset claim.
+Choose a cluster storage class using `modelCache.storageClassName`, or leave it
+empty for the default. Check that both storage classes exist and the pod user can
+write the claims. Budget at least 15 GB available for CPU or 27 GB for GPU per
+cache and plan for overlapping replicas. The init container inherits serving
+resources. Start with at least 2 GiB RAM for CPU or 3 GiB for GPU preparation,
+then size serving memory and GPU memory separately with representative requests.
+
+For GPU, set `modelCache.profile: gpu` and add the following to the serving
+resources. Install a supported NVIDIA driver, runtime and device plugin first.
+Both containers need GPU access. Verify utilization while processing a document.
+
+```yaml
+resources:
+  limits:
+    nvidia.com/gpu: 1
+```
+
+By default the init container runs `pspdfkit warmup` on every pod creation
+before serving starts. It can download missing models even when serving downloads
+are off. Inspect `kubectl logs POD -c prepare-models` for license, connectivity,
+permission or space errors. Retry with exclusive access to that replica's cache.
+With downloads off the serving mount is read-only after init. For offline model
+serving first prepare each replica online, then set `modelCache.warmup: none`
+and retain the claims. Activation and external AI providers may still need a
+network connection. New replicas require their own preparation.
+
+Alternatively, `modelCache.warmup: startup` prepares on the writable serving
+mount. Increase `startupProbe.failureThreshold` so the period times the threshold
+exceeds measured cold preparation plus startup time. The default five attempts
+at five-second intervals may expire during downloads. Adjust rollout timeouts
+too. Test a representative model-dependent request after health checks pass.
+To fetch on demand, set `warmup: none` and `allowDownload: true` under
+`modelCache`. Do not duplicate managed environment variables in `extraEnvs`.
+
+Adding a claim template to an existing StatefulSet is an immutable change.
+Plan a separate release or controlled migration, preserving database, assets,
+Secrets and existing PVCs. Never share a writable model directory between pods.
+For subsequent image, license or profile changes, run init again with the target
+configuration and keep the old cache available for rollback. Route dedicated
+queues only to workers with the intended profile and keep the processing engine
+enabled on admitting API nodes.
 
 ## Integrations
 
@@ -903,6 +976,18 @@ Note:
 | [`observability.opentelemetry.otlpExporterEndpoint`](./values.yaml#L932) | https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/ `OTEL_EXPORTER_OTLP_ENDPOINT`, if not set, defaults to `http://localhost:4317` | `""` |
 | [`observability.opentelemetry.otlpExporterProtocol`](./values.yaml#L935) | `OTEL_EXPORTER_OTLP_PROTOCOL`, if not set, defaults to `grpc` | `""` |
 
+### Data Extraction
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| [`modelCache`](./values.yaml#L1435) | Private per-replica model cache for a new StatefulSet. See Data Extraction. | [...](./values.yaml#L1435) |
+| [`modelCache.allowDownload`](./values.yaml#L1449) | Allow serving to fetch missing resources. Preparation can still download. | `false` |
+| [`modelCache.enabled`](./values.yaml#L1438) | Enable with an explicit Document Engine 1.22.0 or later image tag. | `false` |
+| [`modelCache.profile`](./values.yaml#L1442) | Select CPU or GPU preparation and serving. @schema enum: [cpu, gpu] | `"cpu"` |
+| [`modelCache.size`](./values.yaml#L1452) | Capacity of each new private model claim. | `"30Gi"` |
+| [`modelCache.storageClassName`](./values.yaml#L1455) | Leave empty to use the cluster default storage class. | `""` |
+| [`modelCache.warmup`](./values.yaml#L1446) | Prepare in an init container, during startup, or use an already populated claim. @schema enum: [init, startup, none] | `"init"` |
+
 ### Pod lifecycle
 
 | Key | Description | Default |
@@ -973,4 +1058,4 @@ Nutrient offers support via https://support.nutrient.io/hc/en-us/requests/new
 Are you [evaluating our SDK](https://www.nutrient.io/sdk/)? That's great, we're happy to help out! To make sure this is fast, please use a work email and have someone from your company fill out our sales form: https://www.nutrient.io/contact-sales/
 
 ----------------------------------------------
-Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)
+Autogenerated from chart metadata using [helm-docs v1.16.1](https://github.com/norwoodj/helm-docs/releases/v1.16.1)
