@@ -69,3 +69,14 @@ class ModelCache(unittest.TestCase):
             values = dict(BASE, modelCache={"enabled": True})
             values.update(change)
             self.assertNotEqual(render(values).returncode, 0)
+
+    def test_prepared_source(self):
+        cache = dict(enabled=True, sourceClaim="shared")
+        pod = self.workload(dict(BASE, modelCache=cache))["template"]["spec"]
+        self.assertIn({"name": "prepared-models", "persistentVolumeClaim": {
+            "claimName": "shared", "readOnly": True}}, pod["volumes"])
+        for container in (pod["initContainers"][0], pod["containers"][0]):
+            self.assertIn({"name": "MODELS_PATH", "value": "/prepared-models/Nutrient/NativeSDK"},
+                          container["env"])
+            self.assertIn({"name": "prepared-models", "mountPath": "/prepared-models",
+                           "readOnly": True}, container["volumeMounts"])

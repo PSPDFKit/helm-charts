@@ -1572,3 +1572,6 @@ modelCache:
   # -- Leave empty to use the cluster default storage class.
   # @section -- Data Extraction
   storageClassName: ""
+  # -- Optional existing read-only source claim containing Nutrient/NativeSDK.
+  # @section -- Data Extraction
+  sourceClaim: ""

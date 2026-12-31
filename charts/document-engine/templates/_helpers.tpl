@@ -425,8 +425,18 @@ Custom certificate trust volume mounts
   value: {{ eq .Values.modelCache.profile "cpu" | quote }}
 - name: MODELS_CACHE_PATH
   value: /models-cache
+{{- if .Values.modelCache.sourceClaim }}
+- name: MODELS_PATH
+  value: /prepared-models/Nutrient/NativeSDK
+{{- end }}
 - name: MODELS_ALLOW_DOWNLOAD
   value: {{ .Values.modelCache.allowDownload | quote }}
 - name: MODELS_WARMUP_ON_STARTUP
   value: {{ eq .Values.modelCache.warmup "startup" | quote }}
+{{- end }}
+
+{{- define "document-engine.sourceMount" -}}
+- name: prepared-models
+  mountPath: /prepared-models
+  readOnly: true
 {{- end }}

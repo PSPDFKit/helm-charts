@@ -318,6 +318,12 @@ serving first prepare each replica online, then set `modelCache.warmup: none`
 and retain the claims. Activation and external AI providers may still need a
 network connection. New replicas require their own preparation.
 
+To seed multiple replicas, set `modelCache.sourceClaim` to an existing claim
+containing the prepared cache root. Use storage that supports concurrent readers
+across the intended nodes. Init and serving mount this source read-only and
+resolve `MODELS_PATH` to `/prepared-models/Nutrient/NativeSDK`. Keep init enabled
+to populate each private cache. Budget storage for both the source and copies.
+
 Alternatively, `modelCache.warmup: startup` prepares on the writable serving
 mount. Increase `startupProbe.failureThreshold` so the period times the threshold
 exceeds measured cold preparation plus startup time. The default five attempts
@@ -985,6 +991,7 @@ Note:
 | [`modelCache.enabled`](./values.yaml#L1438) | Enable with an explicit Document Engine 1.22.0 or later image tag. | `false` |
 | [`modelCache.profile`](./values.yaml#L1442) | Select CPU or GPU preparation and serving. @schema enum: [cpu, gpu] | `"cpu"` |
 | [`modelCache.size`](./values.yaml#L1452) | Capacity of each new private model claim. | `"30Gi"` |
+| [`modelCache.sourceClaim`](./values.yaml#L1458) | Optional existing read-only source claim containing Nutrient/NativeSDK. | `""` |
 | [`modelCache.storageClassName`](./values.yaml#L1455) | Leave empty to use the cluster default storage class. | `""` |
 | [`modelCache.warmup`](./values.yaml#L1446) | Prepare in an init container, during startup, or use an already populated claim. @schema enum: [init, startup, none] | `"init"` |
 

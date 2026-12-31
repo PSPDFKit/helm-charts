@@ -1243,6 +1243,9 @@
         "size": {
           "type": "string"
         },
+        "sourceClaim": {
+          "type": "string"
+        },
         "storageClassName": {
           "type": "string"
         },

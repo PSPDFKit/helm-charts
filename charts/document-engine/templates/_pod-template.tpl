@@ -26,6 +26,7 @@ spec:
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
   {{- $cache := .Values.modelCache }}
+  {{- $source := and $cache.enabled $cache.sourceClaim }}
   {{- $prepare := and $cache.enabled (eq $cache.warmup "init") }}
   {{- if $cache.enabled }}
     {{- if not (include "document-engine.isStatefulSet" .) }}
@@ -70,6 +71,9 @@ spec:
       volumeMounts:
         - name: models
           mountPath: /models-cache
+        {{- if $source }}
+        {{- include "document-engine.sourceMount" . | nindent 8 }}
+        {{- end }}
     {{- end }}
   {{- end }}
   containers:
@@ -201,6 +205,9 @@ spec:
           mountPath: /models-cache
           readOnly: {{ not (or $cache.allowDownload (eq $cache.warmup "startup")) }}
         {{- end }}
+        {{- if $source }}
+        {{- include "document-engine.sourceMount" . | nindent 8 }}
+        {{- end }}
         - name: data
           mountPath: {{ .Values.persistence.mountPath }}
         {{- end }}
@@ -246,11 +253,17 @@ spec:
   {{- if .Values.sidecars }}
     {{ toYaml .Values.sidecars | nindent 4 }}
   {{- end }}
-  {{- if or .Values.extraVolumeMounts
+  {{- if or $source .Values.extraVolumeMounts
             .Values.certificateTrust.digitalSignatures
             .Values.certificateTrust.customCertificates
             .Values.envoySidecar.enabled }}
   volumes:
+    {{- if $source }}
+    - name: prepared-models
+      persistentVolumeClaim:
+        claimName: {{ $cache.sourceClaim | quote }}
+        readOnly: true
+    {{- end }}
     {{- if (eq (include "document-engine.envoySidecar.enabled" . ) "true" ) }}
     - name: envoy-config
       configMap:
