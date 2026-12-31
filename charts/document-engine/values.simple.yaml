@@ -50,13 +50,17 @@ updateStrategy:
     maxUnavailable: 1
     maxSurge: 0
 
+# Memory for Data Extraction on the CPU: one Classify or Split request can need more than 8Gi.
+# You can lower both memory values if you use fewer operations. Large or parallel requests can need more. See
+# https://github.com/PSPDFKit/helm-charts/tree/master/charts/document-engine#memory-for-data-extraction
 resources:
+  # If you lower the memory limit below 4Gi, set the request at or below that limit.
   limits:
     cpu: "4"
-    memory: 8Gi
+    memory: 24Gi
   requests:
     cpu: "1"
-    memory: 1Gi
+    memory: 4Gi
 
 service:
   internalTrafficPolicy: Local
