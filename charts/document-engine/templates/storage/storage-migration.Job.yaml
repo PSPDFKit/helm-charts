@@ -1,19 +1,26 @@
 {{- if and .Values.database.enabled 
            .Values.database.migrationJob.enabled }}
+{{- $token := include "document-engine.database.tokenAuth" . }}
+{{- $azure := eq (.Values.database.postgres.auth | default "") "azure" }}
+{{- $migrationUser := .Values.database.migrationJob.username }}
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "document-engine.fullname" . }}-db-migration
+  name: {{ include "document-engine.migrationJob.name" . }}
   labels:
     {{- include "document-engine.labels" . | nindent 4 }}
+  {{- if not $token }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "-5"
+  {{- end }}
 spec:
+  {{- if not $token }}
   ttlSecondsAfterFinished: {{ .Values.database.migrationJob.ttlSecondsAfterFinished }}
+  {{- end }}
   template:
     metadata:
-      name: {{ include "document-engine.fullname" . }}-db-migration
+      name: {{ include "document-engine.migrationJob.name" . }}
       annotations:
       {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -23,7 +30,12 @@ spec:
       {{- end }}
       labels:
         {{- include "document-engine.migrationSelectorLabels" . | nindent 8 }}
-      {{- with .Values.database.migrationJob.podLabels }}
+      {{- $podLabels := .Values.database.migrationJob.podLabels | default dict }}
+      {{- $azureLabel := "azure.workload.identity/use" }}
+      {{- if and $azure (not (hasKey $podLabels $azureLabel)) }}
+      {{- $podLabels = merge (pick (.Values.podLabels | default dict) $azureLabel) $podLabels }}
+      {{- end }}
+      {{- with $podLabels }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
@@ -32,7 +44,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "document-engine.serviceAccountName" . }}
+      serviceAccountName: {{ if $migrationUser }}{{ (.Values.database.migrationJob.serviceAccount).name | quote }}{{ else }}{{ include "document-engine.serviceAccountName" . }}{{ end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if .Values.initContainers }}
@@ -42,19 +54,14 @@ spec:
       containers:
         - name: {{ .Chart.Name }}
           envFrom:
-            - configMapRef:
-                name: {{ include "document-engine.fullname" . }}
+            {{- include "document-engine.envFrom.base" . | nindent 12 }}
+          {{- if and $azure
+                     (not $migrationUser)
+                     (eq (include "document-engine.storage.azure.enabled" .) "true")
+                     .Values.assetStorage.azure.externalSecretName }}
             - secretRef:
-                name: {{ include "document-engine.fullname" . }}
-          {{- if .Values.database.postgres.externalSecretName }}
-            - secretRef:
-                name: {{ .Values.database.postgres.externalSecretName }}
+                name: {{ .Values.assetStorage.azure.externalSecretName }}
           {{- end }}
-          {{- if .Values.database.postgres.externalAdminSecretName  }}
-            - secretRef:
-                name: {{ .Values.database.postgres.externalAdminSecretName }}
-          {{- end }}
-
           {{- if and .Values.assetStorage.redis.enabled 
                      .Values.assetStorage.redis.externalSecretName }}
             - secretRef:
@@ -65,8 +72,8 @@ spec:
             - secretRef:
                 name: {{ .Values.assetStorage.s3.externalSecretName }}
           {{- end }}
-          {{- with .Values.extraEnvFrom }}
-            {{- toYaml . | nindent 12 }}
+          {{- with include "document-engine.envFrom.extra" . }}
+            {{- . | trim | nindent 12 }}
           {{- end }}
           env:
           {{- if .Values.documentEngineLicense.externalSecret.name }}
@@ -93,6 +100,18 @@ spec:
           {{- end }}
           {{- with .Values.extraEnvs }}
             {{- toYaml .| nindent 12 }}
+          {{- end }}
+          {{- with $migrationUser }}
+            # After extraEnvs, so that the job's own login wins
+            - name: PG_ADMIN_USER
+              value: {{ . | quote }}
+          {{- if $azure }}
+            # Empty, so that asset storage's service principal can't replace the job's workload identity
+            - name: AZURE_CLIENT_SECRET
+              value: ""
+            - name: AZURE_CLIENT_CERTIFICATE_PATH
+              value: ""
+          {{- end }}
           {{- end }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
