@@ -1579,6 +1579,10 @@
     "priorityClassName": {
       "type": "string"
     },
+    "progressDeadlineSeconds": {
+      "type": "integer",
+      "minimum": 1
+    },
     "readinessProbe": {
       "type": "object",
       "properties": {

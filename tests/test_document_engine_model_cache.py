@@ -1,6 +1,8 @@
 """Render the opt-in shared model preparation and per-replica cache."""
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -12,8 +14,8 @@ BASE = dict(image={"tag": "1.22.0"},
 STATEFUL = dict(BASE, workloadType="StatefulSet")
 
 
-def render(values, release="qa"):
-    return subprocess.run(["helm", "template", release, str(CHART), "-f", "-"],
+def render(values, release="qa", chart=CHART):
+    return subprocess.run(["helm", "template", release, str(chart), "-f", "-"],
                           input=yaml.safe_dump(values), capture_output=True, text=True)
 
 
@@ -40,6 +42,48 @@ class ModelCache(unittest.TestCase):
             docs = self.documents(values)
             self.assertNotIn("/models-cache", str(docs))
             self.assertFalse(any(d["kind"] in ("Job", "PersistentVolumeClaim") for d in docs))
+
+    def test_legacy_reused_values(self):
+        # Helm --reuse-values uses the previous chart's values, which lack the
+        # new modelCache and progressDeadlineSeconds keys.
+        with tempfile.TemporaryDirectory() as directory:
+            chart = Path(directory) / CHART.name
+            shutil.copytree(CHART, chart, symlinks=True)
+            values = yaml.safe_load((chart / "values.yaml").read_text())
+            cache = values.pop("modelCache")
+            values.pop("progressDeadlineSeconds")
+            values["startupProbe"]["failureThreshold"] = 5
+            (chart / "values.yaml").write_text(yaml.safe_dump(values))
+            for workload in ("Deployment", "StatefulSet"):
+                result = render(dict(BASE, workloadType=workload), chart=chart)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+                self.assertFalse(any(d["kind"] in ("Job", "PersistentVolumeClaim") for d in docs))
+                spec = next(d["spec"] for d in docs if d["kind"] == workload)
+                self.assertNotIn("progressDeadlineSeconds", spec["template"]["spec"])
+                self.assertEqual(spec["template"]["spec"]["containers"][0]["startupProbe"]["failureThreshold"], 5)
+                self.assertEqual(spec["template"]["spec"]["containers"][0]["imagePullPolicy"], "IfNotPresent")
+                if workload == "Deployment":
+                    self.assertEqual(spec["progressDeadlineSeconds"], 1500)
+                else:
+                    self.assertNotIn("progressDeadlineSeconds", spec)
+
+            partial = render(dict(BASE, modelCache={"enabled": True}), chart=chart)
+            self.assertNotEqual(partial.returncode, 0)
+            self.assertIn("--reset-then-reuse-values", partial.stderr)
+            self.assertNotIn("nil pointer", partial.stderr)
+            full = render(dict(BASE, modelCache=dict(cache, enabled=True)), chart=chart)
+            self.assertEqual(full.returncode, 0, full.stderr)
+
+    def test_deployment_progress_deadline(self):
+        for workload in ("Deployment", "StatefulSet"):
+            for settings, deadline in (({}, 1500), ({"progressDeadlineSeconds": 1800}, 1800)):
+                spec = self.workload(dict(BASE, workloadType=workload, **settings))
+                self.assertNotIn("progressDeadlineSeconds", spec["template"]["spec"])
+                if workload == "Deployment":
+                    self.assertEqual(spec["progressDeadlineSeconds"], deadline)
+                else:
+                    self.assertNotIn("progressDeadlineSeconds", spec)
 
     def test_job_and_deployment(self):
         docs = self.documents(dict(BASE, replicaCount=2, modelCache={"enabled": True},

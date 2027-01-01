@@ -25,7 +25,7 @@ spec:
   serviceAccountName: {{ include "document-engine.serviceAccountName" . }}
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
-  {{- $cache := .Values.modelCache }}
+  {{- $cache := .Values.modelCache | default dict }}
   {{- include "document-engine.modelCache.validate" . }}
   {{- if or .Values.initContainers $cache.enabled }}
   initContainers:

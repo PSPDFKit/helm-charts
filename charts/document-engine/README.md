@@ -341,7 +341,7 @@ The preparation Job uses the configured HTTP(S) proxy and custom certificate mou
 
 Activation and external AI providers may still require a network connection even when runtime model downloads are disabled.
 
-For other preparation modes, leave `modelCache` disabled and use the existing chart settings (`extraVolumes`, `extraVolumeMounts`, `initContainers` and `extraEnvs`) to configure a private writable `/models-cache`. Run `pspdfkit warmup` from an init container to prepare each pod, or set the native `MODELS_WARMUP_ON_STARTUP=true` to prepare at application startup. For startup preparation, the default `startupProbe.failureThreshold: 240` with `periodSeconds: 5` allows 20 minutes for GPU; use `failureThreshold: 180` for CPU (15 minutes). For on-demand downloads without warmup, use `MODELS_ALLOW_DOWNLOAD=true`. A fully prepared external source can also be configured as shown below.
+For other preparation modes, leave `modelCache` disabled and use the existing chart settings (`extraVolumes`, `extraVolumeMounts`, `initContainers` and `extraEnvs`) to configure a private writable `/models-cache`. Run `pspdfkit warmup` from an init container to prepare each pod, or set the native `MODELS_WARMUP_ON_STARTUP=true` to prepare at application startup. For startup preparation, the default `startupProbe.failureThreshold: 240` with `periodSeconds: 5` allows 20 minutes for GPU; use `failureThreshold: 180` for CPU (15 minutes). Deployments also default to `progressDeadlineSeconds: 1500` (25 minutes) to allow time for long startup before reporting a stalled rollout. This deadline reports a stalled Deployment rollout; it does not restart containers and does not apply to StatefulSets. If you increase the startup allowance, allow more time for Deployment progress and Helm waiting as well. For on-demand downloads without warmup, use `MODELS_ALLOW_DOWNLOAD=true`. A fully prepared external source can also be configured as shown below.
 
 ### Shared prepared models
 
@@ -377,6 +377,8 @@ Prepare the claim with the same image, license, profile, operating system and ar
 > Never share a writable model directory between replicas. When using the chart-managed `modelCache`, do not duplicate its environment variables in `extraEnvs` or `extraEnvFrom`, in particular `MODELS_PATH` and `MODELS_CACHE_PATH`. Preparation explicitly pins the cache directory to `/models-cache` when importing external environment sources, so the ready marker cannot be written for a different cache.
 
 ### Upgrading model preparation
+
+For existing releases, ordinary Helm upgrades use the new defaults but retain explicitly set startup probe values. When upgrading with `--reuse-values`, a previous startup probe threshold (including the old default of 5) is retained. Use `--reset-then-reuse-values` (Helm 3.14 or later) to adopt new chart defaults while retaining explicitly set values, or set `startupProbe.failureThreshold: 240` (180 for CPU) explicitly. To enable the new `modelCache` feature on a release that predates it, use `--reset-then-reuse-values` or provide all of its settings.
 
 Changes to the image, profile, license or prepared-claim storage configuration select a new versioned source claim. Keep image tags immutable or use a digest. The chart uses `Always` for tag-based shared preparation (`Never` is retained for side-loaded images). Change `modelCache.revision` if the contents of an external license Secret or a reused image tag change, or if the preparation platform changes. Changing the node selector alone does not create a new generation; an existing ready marker can cause preparation to be skipped. For an externally prepared source, use a new claim; never modify a source used by serving pods.
 
@@ -1045,13 +1047,13 @@ Note:
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`modelCache`](./values.yaml#L1593) | Shared prepared Data Extraction models and a private cache for each replica. | [...](./values.yaml#L1593) |
-| [`modelCache.accessModes`](./values.yaml#L1609) | Access modes for the prepared claim. Use ReadWriteMany for replicas on different nodes. | `["ReadWriteOnce"]` |
-| [`modelCache.enabled`](./values.yaml#L1596) | Enable the shared model preparation Job with Document Engine 1.22.0 or later. | `false` |
-| [`modelCache.profile`](./values.yaml#L1600) | Select CPU or GPU preparation and serving. @schema enum: [cpu, gpu] | `"cpu"` |
-| [`modelCache.revision`](./values.yaml#L1613) | Change to prepare a new source if the contents of an external license Secret or mutable image tag change. | `""` |
-| [`modelCache.size`](./values.yaml#L1603) | Capacity of the shared prepared claim and each private Pod cache. | `"27Gi"` |
-| [`modelCache.storageClassName`](./values.yaml#L1606) | Leave empty to use the cluster default storage class. | `""` |
+| [`modelCache`](./values.yaml#L1596) | Shared prepared Data Extraction models and a private cache for each replica. | [...](./values.yaml#L1596) |
+| [`modelCache.accessModes`](./values.yaml#L1612) | Access modes for the prepared claim. Use ReadWriteMany for replicas on different nodes. | `["ReadWriteOnce"]` |
+| [`modelCache.enabled`](./values.yaml#L1599) | Enable the shared model preparation Job with Document Engine 1.22.0 or later. | `false` |
+| [`modelCache.profile`](./values.yaml#L1603) | Select CPU or GPU preparation and serving. @schema enum: [cpu, gpu] | `"cpu"` |
+| [`modelCache.revision`](./values.yaml#L1616) | Change to prepare a new source if the contents of an external license Secret or mutable image tag change. | `""` |
+| [`modelCache.size`](./values.yaml#L1606) | Capacity of the shared prepared claim and each private Pod cache. | `"27Gi"` |
+| [`modelCache.storageClassName`](./values.yaml#L1609) | Leave empty to use the cluster default storage class. | `""` |
 
 ### Pod lifecycle
 
@@ -1067,32 +1069,33 @@ Note:
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`affinity`](./values.yaml#L1526) | Node affinity | `{}` |
+| [`affinity`](./values.yaml#L1529) | Node affinity | `{}` |
 | [`autoscaling`](./values.yaml#L1479) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1479) |
-| [`nodeSelector`](./values.yaml#L1523) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
-| [`podDisruptionBudget`](./values.yaml#L1516) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1516) |
-| [`priorityClassName`](./values.yaml#L1535) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
+| [`nodeSelector`](./values.yaml#L1526) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
+| [`podDisruptionBudget`](./values.yaml#L1519) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1519) |
+| [`priorityClassName`](./values.yaml#L1538) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
+| [`progressDeadlineSeconds`](./values.yaml#L1512) | Deployment progress deadline in seconds. Allow 25 minutes without rollout progress to cover model warmup. Does not apply to StatefulSets. | `1500` |
 | [`replicaCount`](./values.yaml#L1504) | Number of replicas | `1` |
 | [`resources`](./values.yaml#L1501) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
-| [`schedulerName`](./values.yaml#L1538) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
-| [`tolerations`](./values.yaml#L1529) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
-| [`topologySpreadConstraints`](./values.yaml#L1532) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
+| [`schedulerName`](./values.yaml#L1541) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
+| [`tolerations`](./values.yaml#L1532) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
+| [`topologySpreadConstraints`](./values.yaml#L1535) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
 | [`updateStrategy`](./values.yaml#L1507) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
 
 ### Storage resource definitions
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`cloudNativePG`](./values.yaml#L1543) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1543) |
-| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1578) | Cluster annotations | `{}` |
-| [`cloudNativePG.clusterLabels`](./values.yaml#L1575) | Cluster labels | `{}` |
-| [`cloudNativePG.clusterName`](./values.yaml#L1555) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
-| [`cloudNativePG.clusterSpec`](./values.yaml#L1559) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1559) |
-| [`cloudNativePG.enabled`](./values.yaml#L1546) | Enable CloudNativePG resources | `false` |
-| [`cloudNativePG.networkPolicy`](./values.yaml#L1587) | Network policy to allow access to the cluster | `{"enabled":true}` |
-| [`cloudNativePG.operatorNamespace`](./values.yaml#L1549) | CloudNativePG operator namespace | `"cnpg-system"` |
-| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1552) | CloudNativePG operator release name | `"cloudnative-pg"` |
-| [`cloudNativePG.superuserSecret`](./values.yaml#L1581) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
+| [`cloudNativePG`](./values.yaml#L1546) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1546) |
+| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1581) | Cluster annotations | `{}` |
+| [`cloudNativePG.clusterLabels`](./values.yaml#L1578) | Cluster labels | `{}` |
+| [`cloudNativePG.clusterName`](./values.yaml#L1558) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
+| [`cloudNativePG.clusterSpec`](./values.yaml#L1562) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1562) |
+| [`cloudNativePG.enabled`](./values.yaml#L1549) | Enable CloudNativePG resources | `false` |
+| [`cloudNativePG.networkPolicy`](./values.yaml#L1590) | Network policy to allow access to the cluster | `{"enabled":true}` |
+| [`cloudNativePG.operatorNamespace`](./values.yaml#L1552) | CloudNativePG operator namespace | `"cnpg-system"` |
+| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1555) | CloudNativePG operator release name | `"cloudnative-pg"` |
+| [`cloudNativePG.superuserSecret`](./values.yaml#L1584) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
 
 ### Other Values
 
@@ -1102,7 +1105,7 @@ Note:
 | [`config.hoard.binaryCopyThreshold`](./values.yaml#L267) | `HOARD_BINARY_COPY_THRESHOLD` — internal parameter, do not change unless explicitly recommended by Nutrient support. | `2` |
 | [`config.http2SharedRendering.checkinTimeoutMilliseconds`](./values.yaml#L278) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKIN_TIMEOUT` — document processing daemon checkin timeout. Do not change unless explicitly recommended by Nutrient support. | `0` |
 | [`config.http2SharedRendering.checkoutTimeoutMilliseconds`](./values.yaml#L281) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKOUT_TIMEOUT` — document processing daemon checkout timeout. Do not change unless explicitly recommended by Nutrient support. | `5000` |
-| [`revisionHistoryLimit`](./values.yaml#L1511) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
+| [`revisionHistoryLimit`](./values.yaml#L1514) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
 
 ## Contribution
 

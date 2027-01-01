@@ -55,7 +55,8 @@ side-loaded local images.
 {{- end }}
 
 {{- define "document-engine.imagePullPolicy" -}}
-{{- if and .Values.modelCache.enabled (not (hasPrefix "sha256:" (include "document-engine.imageTag" .))) (ne .Values.image.pullPolicy "Never") }}Always
+{{- $cache := .Values.modelCache | default dict }}
+{{- if and $cache.enabled (not (hasPrefix "sha256:" (include "document-engine.imageTag" .))) (ne .Values.image.pullPolicy "Never") }}Always
 {{- else }}{{ .Values.image.pullPolicy }}
 {{- end }}
 {{- end }}
@@ -453,8 +454,13 @@ an external Secret changes or a mutable image tag is reused.
 {{- end }}
 
 {{- define "document-engine.modelCache.validate" -}}
-{{- $cache := .Values.modelCache }}
+{{- $cache := .Values.modelCache | default dict }}
 {{- if $cache.enabled }}
+  {{- range $key := list "profile" "size" "accessModes" "storageClassName" "revision" }}
+    {{- if not (hasKey $cache $key) }}
+      {{- fail (printf "modelCache.%s is missing. To enable model preparation when upgrading, use --reset-then-reuse-values (Helm 3.14 or later) or supply the complete modelCache configuration." $key) }}
+    {{- end }}
+  {{- end }}
   {{- if not (or .Values.documentEngineLicense.externalSecret.name .Values.documentEngineLicense.activationKey) }}
     {{- fail "modelCache requires a Data Extraction license via documentEngineLicense" }}
   {{- end }}

@@ -1507,6 +1507,9 @@ replicaCount: 1
 updateStrategy:
   type: RollingUpdate
   rollingUpdate: {}
+# -- Deployment progress deadline in seconds. Allow 25 minutes without rollout progress to cover model warmup. Does not apply to StatefulSets.
+# @section -- G. Scheduling
+progressDeadlineSeconds: 1500  # @schema minimum: 1
 # -- [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy)
 revisionHistoryLimit: 10
 

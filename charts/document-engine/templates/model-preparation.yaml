@@ -1,6 +1,6 @@
-{{- if .Values.modelCache.enabled }}
+{{- $cache := .Values.modelCache | default dict }}
+{{- if $cache.enabled }}
 {{- include "document-engine.modelCache.validate" . }}
-{{- $cache := .Values.modelCache }}
 {{- $networkConfig := include "document-engine.modelCache.networkConfig" . }}
 {{- $claimName := include "document-engine.modelCache.claimName" . }}
 {{- $jobName := printf "%s-prepare" $claimName }}
