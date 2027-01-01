@@ -1434,7 +1434,7 @@ startupProbe:
   periodSeconds: 5
   timeoutSeconds: 1
   successThreshold: 1
-  failureThreshold: 5
+  failureThreshold: 240  # Allows 20 minutes for GPU startup warmup at periodSeconds: 5; use 180 for CPU (15 minutes).
 # -- (object) [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 # @section -- F. Pod lifecycle
 # @notationType -- reference
@@ -1507,6 +1507,9 @@ replicaCount: 1
 updateStrategy:
   type: RollingUpdate
   rollingUpdate: {}
+# -- Deployment progress deadline in seconds. Allow 25 minutes without rollout progress to cover model warmup. Does not apply to StatefulSets.
+# @section -- G. Scheduling
+progressDeadlineSeconds: 1500  # @schema minimum: 1
 # -- [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy)
 revisionHistoryLimit: 10
 
@@ -1586,3 +1589,28 @@ cloudNativePG:
   # @section -- Z. Storage resource definitions
   networkPolicy:
     enabled: true
+
+# -- (object) Shared prepared Data Extraction models and a private cache for each replica.
+# @section -- Data Extraction
+# @notationType -- reference
+modelCache:
+  # -- Enable the shared model preparation Job with Document Engine 1.22.0 or later.
+  # @section -- Data Extraction
+  enabled: false
+  # -- Select CPU or GPU preparation and serving.
+  # @section -- Data Extraction
+  # @schema enum: [cpu, gpu]
+  profile: cpu
+  # -- Capacity of the shared prepared claim and each private Pod cache.
+  # @section -- Data Extraction
+  size: 27Gi
+  # -- Leave empty to use the cluster default storage class.
+  # @section -- Data Extraction
+  storageClassName: ""
+  # -- Access modes for the prepared claim. Use ReadWriteMany for replicas on different nodes.
+  # @section -- Data Extraction
+  accessModes:  # @schema minItems: 1
+    - ReadWriteOnce  # @schema enum: [ReadWriteOnce, ReadWriteMany]
+  # -- Change to prepare a new source if the contents of an external license Secret or mutable image tag change.
+  # @section -- Data Extraction
+  revision: ""

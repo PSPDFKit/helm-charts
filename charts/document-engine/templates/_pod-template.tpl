@@ -25,9 +25,26 @@ spec:
   serviceAccountName: {{ include "document-engine.serviceAccountName" . }}
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
-  {{- if .Values.initContainers }}
+  {{- $cache := .Values.modelCache | default dict }}
+  {{- include "document-engine.modelCache.validate" . }}
+  {{- if or .Values.initContainers $cache.enabled }}
   initContainers:
-    {{ toYaml .Values.initContainers | nindent 4 }}
+    {{- with .Values.initContainers }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if $cache.enabled }}
+    - name: check-prepared-models
+      image: "{{ include "document-engine.imageReference" . }}"
+      imagePullPolicy: {{ include "document-engine.imagePullPolicy" . }}
+      args:
+        - /bin/sh
+        - -ec
+        - 'test -f /prepared-models/.nutrient-models-ready || { echo "Prepared model source is incomplete. Check the model preparation Job." >&2; exit 1; }'
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      volumeMounts:
+        {{- include "document-engine.sourceMount" . | nindent 8 }}
+    {{- end }}
   {{- end }}
   containers:
     - name: {{ .Chart.Name }}
@@ -117,13 +134,16 @@ spec:
               name: {{ .Values.dashboard.auth.externalSecret.name }}
               key: {{ .Values.dashboard.auth.externalSecret.passwordKey }}
       {{- end }}
+      {{- if $cache.enabled }}
+        {{- include "document-engine.modelEnv" . | nindent 8 }}
+      {{- end }}
       {{- with .Values.extraEnvs }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
         {{- toYaml .Values.securityContext | nindent 8 }}
-      image: "{{ .Values.image.repository }}:{{ include "document-engine.imageTag" . }}"
-      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      image: "{{ include "document-engine.imageReference" . }}"
+      imagePullPolicy: {{ include "document-engine.imagePullPolicy" . }}
       ports:
         - name: api
           containerPort: {{ .Values.config.port }}
@@ -147,8 +167,14 @@ spec:
       {{- if or .Values.extraVolumeMounts
                 .Values.certificateTrust.digitalSignatures
                 .Values.certificateTrust.customCertificates
+                $cache.enabled
                 (include "document-engine.isStatefulSet" .) }}
       volumeMounts:
+        {{- if $cache.enabled }}
+        - name: models
+          mountPath: /models-cache
+        {{- include "document-engine.sourceMount" . | nindent 8 }}
+        {{- end }}
         {{- if (include "document-engine.isStatefulSet" .) }}
         - name: data
           mountPath: {{ .Values.persistence.mountPath }}
@@ -195,11 +221,20 @@ spec:
   {{- if .Values.sidecars }}
     {{ toYaml .Values.sidecars | nindent 4 }}
   {{- end }}
-  {{- if or .Values.extraVolumeMounts
+  {{- if or $cache.enabled .Values.extraVolumeMounts
             .Values.certificateTrust.digitalSignatures
             .Values.certificateTrust.customCertificates
             .Values.envoySidecar.enabled }}
   volumes:
+    {{- if $cache.enabled }}
+    - name: models
+      emptyDir:
+        sizeLimit: {{ $cache.size | quote }}
+    - name: prepared-models
+      persistentVolumeClaim:
+        claimName: {{ include "document-engine.modelCache.claimName" . | quote }}
+        readOnly: true
+    {{- end }}
     {{- if (eq (include "document-engine.envoySidecar.enabled" . ) "true" ) }}
     - name: envoy-config
       configMap:

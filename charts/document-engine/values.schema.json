@@ -1265,6 +1265,41 @@
         }
       }
     },
+    "modelCache": {
+      "type": "object",
+      "properties": {
+        "accessModes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "ReadWriteOnce",
+              "ReadWriteMany"
+            ]
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "cpu",
+            "gpu"
+          ]
+        },
+        "revision": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string"
+        },
+        "storageClassName": {
+          "type": "string"
+        }
+      }
+    },
     "nameOverride": {
       "type": "string"
     },
@@ -1543,6 +1578,10 @@
     },
     "priorityClassName": {
       "type": "string"
+    },
+    "progressDeadlineSeconds": {
+      "type": "integer",
+      "minimum": 1
     },
     "readinessProbe": {
       "type": "object",
