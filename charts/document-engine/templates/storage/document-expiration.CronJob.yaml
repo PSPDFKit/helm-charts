@@ -55,8 +55,8 @@ spec:
               {{- with .Values.documentLifecycle.expirationJob.extraEnvs }}
                 {{- toYaml . | nindent 16 }}
               {{- end }}
-              image: "{{ .Values.image.repository }}:{{ include "document-engine.imageTag" . }}"
-              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              image: "{{ include "document-engine.imageReference" . }}"
+              imagePullPolicy: {{ include "document-engine.imagePullPolicy" . }}
               command:
                 - /documents-expiration/run.sh
               resources:

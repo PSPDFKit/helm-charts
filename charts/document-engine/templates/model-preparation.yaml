@@ -1,0 +1,224 @@
+{{- if .Values.modelCache.enabled }}
+{{- include "document-engine.modelCache.validate" . }}
+{{- $cache := .Values.modelCache }}
+{{- $networkConfig := include "document-engine.modelCache.networkConfig" . }}
+{{- $claimName := include "document-engine.modelCache.claimName" . }}
+{{- $jobName := printf "%s-prepare" $claimName }}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace $claimName }}
+{{- $job := lookup "batch/v1" "Job" .Release.Namespace $jobName }}
+{{- if and $job (not (and $claim (gt (int (dig "status" "succeeded" 0 $job)) 0))) }}
+  {{- fail (printf "Model preparation Job %s is incomplete or its claim is missing. Check the Job; if retrying, delete the Job and its Pods before retrying Helm." $jobName) }}
+{{- end }}
+{{- if not $job }}
+{{- if not $claim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claimName }}
+  labels:
+    {{- include "document-engine.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-30"
+    "helm.sh/hook-delete-policy": hook-failed
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    {{- toYaml $cache.accessModes | nindent 4 }}
+  {{- with $cache.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $cache.size | quote }}
+---
+{{- end }}
+{{- if not .Values.documentEngineLicense.externalSecret.name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $claimName }}-license
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-20"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded,hook-failed
+type: Opaque
+data:
+  ACTIVATION_KEY: {{ .Values.documentEngineLicense.activationKey | b64enc | quote }}
+---
+{{- end }}
+{{- if and .Values.extraEnvFrom $networkConfig }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $claimName }}-config
+  labels:
+    {{- include "document-engine.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-20"
+    {{/* Retain while a timed-out preparation Job may still be running. */}}
+    "helm.sh/hook-delete-policy": before-hook-creation
+data:
+  {{- $networkConfig | nindent 2 }}
+---
+{{- end }}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $jobName }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-20"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded,hook-failed
+    {{- with .Values.serviceAccount.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $jobName }}
+  labels:
+    {{- include "document-engine.labels" . | nindent 4 }}
+    {{- with .Values.networkPolicy.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-20"
+    {{/* Keep policy active if Helm times out while the preparation Job still runs. */}}
+    "helm.sh/hook-delete-policy": before-hook-creation
+    {{- with omit .Values.networkPolicy.annotations "helm.sh/hook" "helm.sh/hook-weight" "helm.sh/hook-delete-policy" }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      document-engine.something/job: model-preparation
+      document-engine.something/model-source: {{ $claimName }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  {{- include "document-engine.networkPolicy.egress" . | nindent 2 }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $jobName }}
+  labels:
+    {{- include "document-engine.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        document-engine.something/job: model-preparation
+        document-engine.something/model-source: {{ $claimName }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      {{- if .Values.serviceAccount.create }}
+      serviceAccountName: {{ $jobName }}
+      {{- else }}
+      serviceAccountName: {{ include "document-engine.serviceAccountName" . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity.nodeAffinity }}
+      affinity:
+        nodeAffinity:
+          {{- toYaml . | nindent 10 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.schedulerName }}
+      schedulerName: {{ . | quote }}
+      {{- end }}
+      containers:
+        - name: prepare-models
+          image: "{{ include "document-engine.imageReference" . }}"
+          imagePullPolicy: {{ include "document-engine.imagePullPolicy" . }}
+          args:
+            - /bin/sh
+            - -ec
+            - |
+              if test -f /models-cache/.nutrient-models-ready; then
+                echo "Model source already prepared."
+                exit 0
+              fi
+              /sbin/pspdfkit warmup
+              touch /models-cache/.nutrient-models-ready
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- $resources := deepCopy .Values.resources }}
+          {{- range $field := list "requests" "limits" }}
+            {{- if hasKey $resources $field }}
+              {{- $_ := unset (get $resources $field) "nvidia.com/gpu" }}
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml $resources | nindent 12 }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- if $networkConfig }}
+            - configMapRef:
+                name: {{ $claimName }}-config
+            {{- end }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            - name: ACTIVATION_KEY
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.documentEngineLicense.externalSecret.name }}
+                  name: {{ .Values.documentEngineLicense.externalSecret.name }}
+                  key: {{ .Values.documentEngineLicense.externalSecret.key }}
+                  {{- else }}
+                  name: {{ $claimName }}-license
+                  key: ACTIVATION_KEY
+                  {{- end }}
+            - name: DATA_EXTRACTION_USE_CPU
+              value: {{ eq $cache.profile "cpu" | quote }}
+            {{- if eq $cache.profile "gpu" }}
+            - name: MAESTRO_WARMUP_INCLUDE_CUDA_RUNTIME
+              value: "1"
+            {{- end }}
+            {{- with include "document-engine.modelCache.preparationEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with include "document-engine.modelCache.networkEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: models
+              mountPath: /models-cache
+            {{- include "document-engine.certificateTrust.customCertificates.volumeMounts" . | nindent 12 }}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: {{ $claimName }}
+        {{- include "document-engine.certificateTrust.customCertificates.volumes" . | nindent 8 }}
+{{- end }}
+{{- end }}

@@ -26,54 +26,24 @@ spec:
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
   {{- $cache := .Values.modelCache }}
-  {{- $source := and $cache.enabled $cache.sourceClaim }}
-  {{- $prepare := and $cache.enabled (eq $cache.warmup "init") }}
-  {{- if $cache.enabled }}
-    {{- if not (include "document-engine.isStatefulSet" .) }}
-      {{- fail "modelCache requires workloadType=StatefulSet for a private claim per replica" }}
-    {{- end }}
-    {{- if not .Values.image.tag }}
-      {{- fail "modelCache requires an explicit image.tag for Document Engine 1.22.0 or later" }}
-    {{- end }}
-    {{- if not (or .Values.documentEngineLicense.externalSecret.name .Values.documentEngineLicense.activationKey) }}
-      {{- fail "modelCache requires a Data Extraction license via documentEngineLicense" }}
-    {{- end }}
-    {{- if and (eq $cache.profile "gpu") (not (dig "limits" "nvidia.com/gpu" "" (.Values.resources | toJson | fromJson))) }}
-      {{- fail "GPU preparation requires resources.limits.nvidia.com/gpu" }}
-    {{- end }}
-  {{- end }}
-  {{- if or .Values.initContainers $prepare }}
+  {{- include "document-engine.modelCache.validate" . }}
+  {{- if or .Values.initContainers $cache.enabled }}
   initContainers:
     {{- with .Values.initContainers }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
-    {{- if $prepare }}
-    - name: prepare-models
-      image: "{{ .Values.image.repository }}:{{ include "document-engine.imageTag" . }}"
-      imagePullPolicy: {{ .Values.image.pullPolicy }}
-      args: ["/sbin/pspdfkit", "warmup"]
+    {{- if $cache.enabled }}
+    - name: check-prepared-models
+      image: "{{ include "document-engine.imageReference" . }}"
+      imagePullPolicy: {{ include "document-engine.imagePullPolicy" . }}
+      args:
+        - /bin/sh
+        - -ec
+        - 'test -f /prepared-models/.nutrient-models-ready || { echo "Prepared model source is incomplete. Check the model preparation Job." >&2; exit 1; }'
       securityContext:
         {{- toYaml .Values.securityContext | nindent 8 }}
-      resources:
-        {{- toYaml .Values.resources | nindent 8 }}
-      env:
-        - name: ACTIVATION_KEY
-          valueFrom:
-            secretKeyRef:
-              {{- if .Values.documentEngineLicense.externalSecret.name }}
-              name: {{ .Values.documentEngineLicense.externalSecret.name }}
-              key: {{ .Values.documentEngineLicense.externalSecret.key }}
-              {{- else }}
-              name: {{ include "document-engine.fullname" . }}
-              key: ACTIVATION_KEY
-              {{- end }}
-        {{- include "document-engine.modelEnv" . | nindent 8 }}
       volumeMounts:
-        - name: models
-          mountPath: /models-cache
-        {{- if $source }}
         {{- include "document-engine.sourceMount" . | nindent 8 }}
-        {{- end }}
     {{- end }}
   {{- end }}
   containers:
@@ -172,8 +142,8 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.securityContext | nindent 8 }}
-      image: "{{ .Values.image.repository }}:{{ include "document-engine.imageTag" . }}"
-      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      image: "{{ include "document-engine.imageReference" . }}"
+      imagePullPolicy: {{ include "document-engine.imagePullPolicy" . }}
       ports:
         - name: api
           containerPort: {{ .Values.config.port }}
@@ -197,17 +167,15 @@ spec:
       {{- if or .Values.extraVolumeMounts
                 .Values.certificateTrust.digitalSignatures
                 .Values.certificateTrust.customCertificates
+                $cache.enabled
                 (include "document-engine.isStatefulSet" .) }}
       volumeMounts:
-        {{- if (include "document-engine.isStatefulSet" .) }}
         {{- if $cache.enabled }}
         - name: models
           mountPath: /models-cache
-          readOnly: {{ not (or $cache.allowDownload (eq $cache.warmup "startup")) }}
-        {{- end }}
-        {{- if $source }}
         {{- include "document-engine.sourceMount" . | nindent 8 }}
         {{- end }}
+        {{- if (include "document-engine.isStatefulSet" .) }}
         - name: data
           mountPath: {{ .Values.persistence.mountPath }}
         {{- end }}
@@ -253,15 +221,18 @@ spec:
   {{- if .Values.sidecars }}
     {{ toYaml .Values.sidecars | nindent 4 }}
   {{- end }}
-  {{- if or $source .Values.extraVolumeMounts
+  {{- if or $cache.enabled .Values.extraVolumeMounts
             .Values.certificateTrust.digitalSignatures
             .Values.certificateTrust.customCertificates
             .Values.envoySidecar.enabled }}
   volumes:
-    {{- if $source }}
+    {{- if $cache.enabled }}
+    - name: models
+      emptyDir:
+        sizeLimit: {{ $cache.size | quote }}
     - name: prepared-models
       persistentVolumeClaim:
-        claimName: {{ $cache.sourceClaim | quote }}
+        claimName: {{ include "document-engine.modelCache.claimName" . | quote }}
         readOnly: true
     {{- end }}
     {{- if (eq (include "document-engine.envoySidecar.enabled" . ) "true" ) }}

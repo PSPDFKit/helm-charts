@@ -1227,8 +1227,16 @@
     "modelCache": {
       "type": "object",
       "properties": {
-        "allowDownload": {
-          "type": "boolean"
+        "accessModes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "ReadWriteOnce",
+              "ReadWriteMany"
+            ]
+          }
         },
         "enabled": {
           "type": "boolean"
@@ -1240,22 +1248,14 @@
             "gpu"
           ]
         },
-        "size": {
+        "revision": {
           "type": "string"
         },
-        "sourceClaim": {
+        "size": {
           "type": "string"
         },
         "storageClassName": {
           "type": "string"
-        },
-        "warmup": {
-          "type": "string",
-          "enum": [
-            "init",
-            "startup",
-            "none"
-          ]
         }
       }
     },

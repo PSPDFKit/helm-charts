@@ -39,6 +39,28 @@ annotation in Chart.yaml, else the chart appVersion.
 {{- end }}
 
 {{/*
+A digest can be supplied in image.tag to pin the exact image on every node.
+Tagged shared-model deployments must pull the selected image rather than rely
+on potentially stale node-local copies. Never remains available for explicitly
+side-loaded local images.
+*/}}
+{{- define "document-engine.imageReference" -}}
+{{- $tag := include "document-engine.imageTag" . }}
+{{- if hasPrefix "sha256:" $tag }}
+  {{- if not (regexMatch "^sha256:[a-fA-F0-9]{64}$" $tag) }}{{- fail "image.tag is not a valid sha256 image digest" }}{{- end }}
+  {{- printf "%s@%s" .Values.image.repository $tag }}
+{{- else }}
+  {{- printf "%s:%s" .Values.image.repository $tag }}
+{{- end }}
+{{- end }}
+
+{{- define "document-engine.imagePullPolicy" -}}
+{{- if and .Values.modelCache.enabled (not (hasPrefix "sha256:" (include "document-engine.imageTag" .))) (ne .Values.image.pullPolicy "Never") }}Always
+{{- else }}{{ .Values.image.pullPolicy }}
+{{- end }}
+{{- end }}
+
+{{/*
 Common labels
 */}}
 {{- define "document-engine.labels" -}}
@@ -418,25 +440,150 @@ Custom certificate trust volume mounts
 {{- end }}
 {{- end -}}
 
+{{/*
+Each distinct image, profile, license configuration and storage configuration
+has its own prepared source. The revision permits explicit re-preparation when
+an external Secret changes or a mutable image tag is reused.
+*/}}
+{{- define "document-engine.modelCache.claimName" -}}
+{{- $cache := .Values.modelCache }}
+{{- $name := include "document-engine.fullname" . }}
+{{- $identity := dict "name" $name "release" .Release.Name "format" "v1" "image" (include "document-engine.imageReference" .) "profile" $cache.profile "license" .Values.documentEngineLicense "size" $cache.size "storageClassName" $cache.storageClassName "accessModes" $cache.accessModes "revision" $cache.revision }}
+{{- printf "%s-models-%s" (trunc 32 $name | trimSuffix "-") (toJson $identity | sha256sum | trunc 12) -}}
+{{- end }}
+
+{{- define "document-engine.modelCache.validate" -}}
+{{- $cache := .Values.modelCache }}
+{{- if $cache.enabled }}
+  {{- if not (or .Values.documentEngineLicense.externalSecret.name .Values.documentEngineLicense.activationKey) }}
+    {{- fail "modelCache requires a Data Extraction license via documentEngineLicense" }}
+  {{- end }}
+  {{- if and (eq $cache.profile "gpu") (not (dig "limits" "nvidia.com/gpu" "" (.Values.resources | toJson | fromJson))) }}
+    {{- fail "GPU model serving requires resources.limits.nvidia.com/gpu" }}
+  {{- end }}
+  {{- if and (not (has "ReadWriteMany" $cache.accessModes)) (not (index (.Values.nodeSelector | default dict) "kubernetes.io/hostname")) }}
+    {{- fail "Model preparation Job requires modelCache.accessModes containing ReadWriteMany, or nodeSelector.kubernetes.io/hostname to place preparation and serving on the same node" }}
+  {{- end }}
+  {{- range .Values.extraEnvs }}
+    {{- if has .name (list "MODELS_PATH" "MODELS_CACHE_PATH" "MODELS_WARMUP_ON_STARTUP" "DATA_EXTRACTION_USE_CPU" "MAESTRO_WARMUP_INCLUDE_CUDA_RUNTIME") }}
+      {{- fail (printf "Remove %s from extraEnvs: modelCache manages this setting" .name) }}
+    {{- end }}
+  {{- end }}
+  {{- range .Values.extraVolumes }}
+    {{- if has .name (list "models" "prepared-models") }}
+      {{- fail (printf "Remove volume %s from extraVolumes: modelCache manages it" .name) }}
+    {{- end }}
+  {{- end }}
+  {{- range .Values.extraVolumeMounts }}
+    {{- if or (has .name (list "models" "prepared-models")) (has .mountPath (list "/models-cache" "/prepared-models")) }}
+      {{- fail "modelCache manages the models and prepared-models mounts; remove the conflicting extraVolumeMounts entry" }}
+    {{- end }}
+  {{- end }}
+  {{- range .Values.initContainers }}
+    {{- if eq .name "check-prepared-models" }}
+      {{- fail (printf "Remove init container %s: modelCache manages this name" .name) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
 {{- define "document-engine.modelEnv" -}}
-- name: NEXT_GEN_PROCESSOR_ENGINE_ENABLED
-  value: "true"
 - name: DATA_EXTRACTION_USE_CPU
   value: {{ eq .Values.modelCache.profile "cpu" | quote }}
-- name: MODELS_CACHE_PATH
-  value: /models-cache
-{{- if .Values.modelCache.sourceClaim }}
 - name: MODELS_PATH
   value: /prepared-models/Nutrient/NativeSDK
 {{- end }}
-- name: MODELS_ALLOW_DOWNLOAD
-  value: {{ .Values.modelCache.allowDownload | quote }}
-- name: MODELS_WARMUP_ON_STARTUP
-  value: {{ eq .Values.modelCache.warmup "startup" | quote }}
+
+{{/*
+Preparation uses the chart's proxy and custom trust configuration. With
+extraEnvFrom, keep these settings in an earlier ConfigMap so later external
+sources and explicit extraEnvs have the same precedence as serving.
+*/}}
+{{- define "document-engine.modelCache.networkConfig" -}}
+{{- $config := dict }}
+{{- with .Values.config.proxy.http }}{{- $_ := set $config "HTTP_PROXY" . }}{{- end }}
+{{- with .Values.config.proxy.https }}{{- $_ := set $config "HTTPS_PROXY" . }}{{- end }}
+{{- with .Values.certificateTrust.downloaderTrustFileName }}{{- $_ := set $config "DOWNLOADER_CERT_FILE_PATH" (printf "/certificate-stores-custom/%s" .) }}{{- end }}
+{{- if $config }}{{ toYaml $config }}{{- end }}
+{{- end }}
+
+{{- define "document-engine.modelCache.networkEnv" -}}
+{{- $env := dict }}
+{{- if not .Values.extraEnvFrom }}
+  {{- with include "document-engine.modelCache.networkConfig" . }}
+    {{- range $name, $value := fromYaml . }}
+      {{- $_ := set $env $name (dict "name" $name "value" $value) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- range .Values.extraEnvs }}
+  {{- if has .name (list "HTTP_PROXY" "HTTPS_PROXY" "NO_PROXY" "http_proxy" "https_proxy" "no_proxy" "SSL_CERT_FILE" "SSL_CERT_DIR" "CURL_CA_BUNDLE" "REQUESTS_CA_BUNDLE" "DOWNLOADER_CERT_FILE_PATH") }}
+    {{- $_ := set $env .name . }}
+  {{- end }}
+{{- end }}
+{{- range $name, $value := $env }}
+- {{- toYaml $value | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/* An imported environment must not redirect preparation away from its writable claim. */}}
+{{- define "document-engine.modelCache.preparationEnv" -}}
+{{- if .Values.extraEnvFrom }}
+- name: MODELS_CACHE_PATH
+  value: /models-cache
+{{- if eq .Values.modelCache.profile "cpu" }}
+- name: MAESTRO_WARMUP_INCLUDE_CUDA_RUNTIME
+  value: "0"
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{- define "document-engine.sourceMount" -}}
 - name: prepared-models
   mountPath: /prepared-models
   readOnly: true
+{{- end }}
+
+{{/* Shared network egress rules for serving and model preparation pods. */}}
+{{- define "document-engine.networkPolicy.egress" -}}
+{{- if .Values.networkPolicy.allowExternalEgress }}
+egress:
+  - {}
+{{- else }}
+egress:
+  # Allow dns resolution
+  - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+  {{- if eq (include "document-engine.storage.postgres.enabled" .) "true"  }}
+  - ports:
+      - port: {{ .Values.database.postgres.port }}
+        protocol: TCP
+  {{- end }}
+  {{- if .Values.assetStorage.s3.enabled }}
+  - ports:
+      - port: {{ .Values.assetStorage.s3.port }}
+        protocol: TCP
+  {{- end }}
+  {{- if .Values.assetStorage.redis.enabled }}
+  - ports:
+      - port: {{ .Values.assetStorage.redis.port }}
+        protocol: TCP
+  {{- end }}
+  {{- if .Values.allowRemoteAssetsInGeneration }}
+  - ports:
+      - port: 443
+        protocol: TCP
+  {{- end }}
+  {{- if .Values.observability.metrics.statsd.enabled }}
+  - ports:
+      - port: {{ .Values.observability.metrics.statsd.port }}
+        protocol: TCP
+  {{- end }}
+  {{- if .Values.networkPolicy.extraEgress }}
+  {{- tpl (toYaml .Values.networkPolicy.extraEgress) . | nindent 2 }}
+  {{- end }}
+{{- end }}
 {{- end }}

@@ -1548,30 +1548,27 @@ cloudNativePG:
   networkPolicy:
     enabled: true
 
-# -- (object) Private per-replica model cache for a new StatefulSet. See Data Extraction.
+# -- (object) Shared prepared Data Extraction models and a private cache for each replica.
 # @section -- Data Extraction
 # @notationType -- reference
 modelCache:
-  # -- Enable with an explicit Document Engine 1.22.0 or later image tag.
+  # -- Enable the shared model preparation Job with Document Engine 1.22.0 or later.
   # @section -- Data Extraction
   enabled: false
   # -- Select CPU or GPU preparation and serving.
   # @section -- Data Extraction
   # @schema enum: [cpu, gpu]
   profile: cpu
-  # -- Prepare in an init container, during startup, or use an already populated claim.
+  # -- Capacity of the shared prepared claim and each private Pod cache.
   # @section -- Data Extraction
-  # @schema enum: [init, startup, none]
-  warmup: init
-  # -- Allow serving to fetch missing resources. Preparation can still download.
-  # @section -- Data Extraction
-  allowDownload: false
-  # -- Capacity of each new private model claim.
-  # @section -- Data Extraction
-  size: 30Gi
+  size: 27Gi
   # -- Leave empty to use the cluster default storage class.
   # @section -- Data Extraction
   storageClassName: ""
-  # -- Optional existing read-only source claim containing Nutrient/NativeSDK.
+  # -- Access modes for the prepared claim. Use ReadWriteMany for replicas on different nodes.
   # @section -- Data Extraction
-  sourceClaim: ""
+  accessModes:  # @schema minItems: 1
+    - ReadWriteOnce  # @schema enum: [ReadWriteOnce, ReadWriteMany]
+  # -- Change to prepare a new source if the contents of an external license Secret or mutable image tag change.
+  # @section -- Data Extraction
+  revision: ""
