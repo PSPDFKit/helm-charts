@@ -368,6 +368,9 @@ modelCache:
   profile: gpu
   size: 27Gi
   accessModes: [ReadWriteMany]
+nodeSelector:
+  kubernetes.io/os: linux
+  kubernetes.io/arch: amd64
 resources:
   limits:
     nvidia.com/gpu: 1
@@ -387,7 +390,7 @@ modelCache:
   accessModes: [ReadWriteMany]
 ```
 
-For both examples, use a `ReadWriteMany` storage class accessible from all preparation and serving nodes, and set `modelCache.storageClassName` if necessary. The container user must be able to write to the claim during preparation.
+For both examples, use a `ReadWriteMany` storage class accessible from all preparation and serving nodes, and set `modelCache.storageClassName` if necessary. Preparation and serving must use the same operating system and architecture, even for a multi-architecture image tag. The chart applies `nodeSelector` to both workloads; select the intended platform for CPU deployments as well. The container user must be able to write to the claim during preparation.
 
 For a single-node CPU or GPU installation, use `ReadWriteOnce` instead and pin both the preparation Job and serving pods to the same named node. For GPU, choose a node with GPU access. Add the following settings to either example:
 
@@ -419,7 +422,7 @@ The preparation Job uses the configured HTTP(S) proxy and custom certificate mou
 
 Activation and external AI providers may still require a network connection even when runtime model downloads are disabled.
 
-For other preparation modes, leave `modelCache` disabled and use the existing chart settings (`extraVolumes`, `extraVolumeMounts`, `initContainers` and `extraEnvs`) to configure a private writable `/models-cache`. Run `pspdfkit warmup` from an init container to prepare each pod, or set the native `MODELS_WARMUP_ON_STARTUP=true` to prepare at application startup. For startup preparation, set `startupProbe.failureThreshold: 180` for CPU (15 minutes) or `240` for GPU (20 minutes) with the default five-second `periodSeconds`. For on-demand downloads without warmup, use `MODELS_ALLOW_DOWNLOAD=true`. A fully prepared external source can also be configured as shown below.
+For other preparation modes, leave `modelCache` disabled and use the existing chart settings (`extraVolumes`, `extraVolumeMounts`, `initContainers` and `extraEnvs`) to configure a private writable `/models-cache`. Run `pspdfkit warmup` from an init container to prepare each pod, or set the native `MODELS_WARMUP_ON_STARTUP=true` to prepare at application startup. For startup preparation, the default `startupProbe.failureThreshold: 240` with `periodSeconds: 5` allows 20 minutes for GPU; use `failureThreshold: 180` for CPU (15 minutes). For on-demand downloads without warmup, use `MODELS_ALLOW_DOWNLOAD=true`. A fully prepared external source can also be configured as shown below.
 
 ### Shared prepared models
 
@@ -449,14 +452,14 @@ extraEnvs:
     value: /prepared-models/models
 ```
 
-Prepare the claim with the same image, license and profile before installing or upgrading. Set `MODELS_PATH` to the actual model source directory in the mounted claim (for a standard warmup cache root, this is `/prepared-models/Nutrient/NativeSDK`). The source must support concurrent readers on the intended nodes. Keep a separate writable `/models-cache` for each pod. Use the same immutable image reference for preparation and serving. Leave runtime downloads and startup warmup disabled (the Document Engine defaults).
+Prepare the claim with the same image, license, profile, operating system and architecture as the serving pods before installing or upgrading. Set `MODELS_PATH` to the actual model source directory in the mounted claim (for a standard warmup cache root, this is `/prepared-models/Nutrient/NativeSDK`). The source must support concurrent readers on the intended nodes. Keep a separate writable `/models-cache` for each pod. Use the same immutable image reference for preparation and serving. Leave runtime downloads and startup warmup disabled (the Document Engine defaults).
 
 > [!WARNING]
 > Never share a writable model directory between replicas. When using the chart-managed `modelCache`, do not duplicate its environment variables in `extraEnvs` or `extraEnvFrom`, in particular `MODELS_PATH` and `MODELS_CACHE_PATH`. Preparation explicitly pins the cache directory to `/models-cache` when importing external environment sources, so the ready marker cannot be written for a different cache.
 
 ### Upgrading model preparation
 
-Changes to the image, profile, license or prepared-claim storage configuration select a new versioned source claim. Keep image tags immutable or use a digest. The chart uses `Always` for tag-based shared preparation (`Never` is retained for side-loaded images). Change `modelCache.revision` if the contents of an external license Secret or a reused image tag change. For an externally prepared source, use a new claim; never modify a source used by serving pods.
+Changes to the image, profile, license or prepared-claim storage configuration select a new versioned source claim. Keep image tags immutable or use a digest. The chart uses `Always` for tag-based shared preparation (`Never` is retained for side-loaded images). Change `modelCache.revision` if the contents of an external license Secret or a reused image tag change, or if the preparation platform changes. Changing the node selector alone does not create a new generation; an existing ready marker can cause preparation to be skipped. For an externally prepared source, use a new claim; never modify a source used by serving pods.
 
 The chart retains versioned preparation Jobs, source claims, NetworkPolicies and preparation ConfigMaps (when used), including during uninstall, to reuse an unchanged source and support rollback. Inspect them with `kubectl get pvc,job,networkpolicy,configmap -l app.kubernetes.io/instance=RELEASE`. Remove obsolete versioned preparation resources only when no pods use them and rollback is no longer required.
 

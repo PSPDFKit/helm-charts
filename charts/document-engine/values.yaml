@@ -1395,7 +1395,7 @@ startupProbe:
   periodSeconds: 5
   timeoutSeconds: 1
   successThreshold: 1
-  failureThreshold: 5
+  failureThreshold: 240  # Allows 20 minutes for GPU startup warmup at periodSeconds: 5; use 180 for CPU (15 minutes).
 # -- (object) [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 # @section -- F. Pod lifecycle
 # @notationType -- reference
