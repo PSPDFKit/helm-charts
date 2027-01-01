@@ -14,6 +14,7 @@ Document Engine is a backend software for processing documents and powering auto
   * [Cloud identity](#cloud-identity)
   * [Rendering cache](#rendering-cache)
   * [Persistent local cache](#persistent-local-cache)
+* [Memory for Data Extraction](#memory-for-data-extraction)
 * [Integrations](#integrations)
   * [AWS ALB](#aws-alb-integration)
   * [Gateway API](#gateway-api)
@@ -261,6 +262,36 @@ e.g., [Redis operator](https://ot-container-kit.github.io/redis-operator/guide/)
 
 It is possible to improve "warm up" time of restarted and new Document Engine pods by enabling [statefulness](#statefulness).
 Note that the size of the volumes (`persistence.size`) must be larger than the local cache size limit (`assetStorage.localCacheSizeMegabytes`).
+
+## Memory for Data Extraction
+
+Data Extraction loads models into the memory of the Document Engine container. On the CPU, a single Classify or Split request can need more than 8 GiB. The models stay loaded, so the needs of different operations add up, and memory use stays high after a request ends. If the container goes over its memory limit, Kubernetes kills it (`OOMKilled`), and the other requests on that pod are lost.
+
+Peak process memory in one container, one request at a time, measured on the CPU with a pre-release build of Document Engine 1.22.0:
+
+| Requests | Peak process memory |
+|----------|---------------------|
+| Parse, up to 10 pages | up to 3.9 GiB |
+| Extract with default options, 1 to 10 pages | 9.6 to 10.2 GiB |
+| Classify, 1 page | 8.0 GiB |
+| Classify, 10 pages | 13.4 GiB |
+| Split, 2 pages | 8.8 GiB |
+| All operations in one container, 1 or 2 pages | 15.3 GiB |
+| All operations in one container, some with 10 pages | 18.4 GiB |
+
+What Extract needs depends on its options and on the Document Engine version.
+
+The chart sets no `resources` by default. The starter values in [`values.simple.yaml`](./values.simple.yaml) set a memory limit of `24Gi` and a memory request of `4Gi`, enough for every operation in the table above. If you use fewer operations, you can lower them:
+
+| What you use on the CPU | Memory limit | Memory request | Measured peak |
+|-------------------------|--------------|----------------|---------------|
+| No Data Extraction | `8Gi` | `1Gi` | Not measured. These were the starter values before chart version 8.13.0. |
+| Parse and Form detection | `8Gi` | `4Gi` | 4.7 GiB, 1 page |
+| Parse and Extract | `16Gi` | `4Gi` | 10.4 GiB, up to 10 pages |
+| Extract with Form detection, or any use of Classify or Split | `24Gi` | `4Gi` | 18.4 GiB, up to 10 pages |
+
+* **Regular Data Extraction:** raise the request towards the memory your pods really use. Kubernetes reserves only the request, so the node may not have the rest free when a pod needs it.
+* **Large documents, or many requests at the same time:** measure with your own documents, and raise the limit if needed. The tables don't cover these cases, or Data Extraction on a GPU.
 
 ## Integrations
 
