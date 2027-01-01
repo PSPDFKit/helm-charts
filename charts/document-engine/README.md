@@ -38,6 +38,7 @@ Document Engine is a backend software for processing documents and powering auto
   * [Digital signatures](#digital-signatures)
   * [Document conversion](#document-conversion)
   * [Clustering](#clustering)
+  * [Document Authoring](#document-authoring)
   * [Remote sources](#remote-sources)
   * [Dashboard](#dashboard)
   * [Environment](#environment)
@@ -869,6 +870,21 @@ Note:
 | [`clustering.enabled`](./values.yaml#L844) | `CLUSTERING_ENABLED`, enable clustering, only works when `replicaCount` is greater than 1 | `false` |
 | [`clustering.method`](./values.yaml#L847) | `CLUSTERING_METHOD`, only `kubernetes_dns` is currently supported | `"kubernetes_dns"` |
 
+### Document Authoring
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| [`documentAuthoring`](./values.yaml#L861) | Editable DOCX and XLSX documents using Nutrient Document Authoring. When enabled, Document Engine runs Document Authoring's Node processes in its container: one collaboration process and a pool of job workers. Size the container's memory for them: `collabMaxMemoryBytes` plus `jobs.poolSize` times `jobs.maxMemoryBytes`, on top of what Document Engine needs. With more than one replica, turn on `clustering` or route requests by the document ID in the path. |  |
+| [`documentAuthoring.collabMaxMemoryBytes`](./values.yaml#L876) | `DOCUMENT_AUTHORING_COLLAB_MAX_MEMORY_BYTES`, resident memory in bytes above which the collaboration process restarts | `1073741824` |
+| [`documentAuthoring.enabled`](./values.yaml#L864) | `DOCUMENT_AUTHORING_ENABLED`, turn on editable documents and start the Node processes | `false` |
+| [`documentAuthoring.jobs`](./values.yaml#L880) | Job workers, which import and export documents |  |
+| [`documentAuthoring.jobs.maxMemoryBytes`](./values.yaml#L892) | `DOCUMENT_AUTHORING_JOBS_MAX_MEMORY_BYTES`, resident memory in bytes above which a job worker restarts and its job fails | `2147483648` |
+| [`documentAuthoring.jobs.poolSize`](./values.yaml#L883) | `DOCUMENT_AUTHORING_JOBS_POOL_SIZE`, number of job workers, each using one CPU core | `1` |
+| [`documentAuthoring.jobs.queueLimit`](./values.yaml#L886) | `DOCUMENT_AUTHORING_JOBS_QUEUE_LIMIT`, imports and exports that can wait for a job worker before new ones are refused | `128` |
+| [`documentAuthoring.jobs.timeoutMs`](./values.yaml#L889) | `DOCUMENT_AUTHORING_JOB_TIMEOUT`, milliseconds an import or export can take, including time waiting for a job worker | `60000` |
+| [`documentAuthoring.maxStateBytes`](./values.yaml#L873) | `DOCUMENT_AUTHORING_MAX_STATE_BYTES`, the largest size in bytes of one layer of an editable document. Keep this at most a fiftieth of `collabMaxMemoryBytes`. | `20971520` |
+| [`documentAuthoring.writeIntervalMs`](./values.yaml#L869) | `DOCUMENT_AUTHORING_WRITE_INTERVAL`, milliseconds between database commits of a document's edits. With `0`, every edit is committed before it is acknowledged, so no acknowledged edit is lost. Above `0`, edits are committed once per interval, and uncommitted edits can be lost if Document Engine stops or crashes. | `0` |
+
 ### Remote sources
 
 | Key | Description | Default |
@@ -897,186 +913,186 @@ Note:
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`dashboard`](./values.yaml#L858) | Document Engine Dashboard settings |  |
-| [`dashboard.auth`](./values.yaml#L878) | Dashboard authentication | [...](./values.yaml#L878) |
-| [`dashboard.auth.externalSecret`](./values.yaml#L888) | Use an external secret for dashboard credentials | [...](./values.yaml#L888) |
-| [`dashboard.auth.externalSecret.name`](./values.yaml#L891) | External secret name | `""` |
-| [`dashboard.auth.externalSecret.passwordKey`](./values.yaml#L897) | Secret key name for the password | `"DASHBOARD_PASSWORD"` |
-| [`dashboard.auth.externalSecret.usernameKey`](./values.yaml#L894) | Secret key name for the username | `"DASHBOARD_USERNAME"` |
-| [`dashboard.auth.password`](./values.yaml#L884) | `DASHBOARD_PASSWORD` — will generate a random password if not set | `""` |
-| [`dashboard.auth.username`](./values.yaml#L881) | `DASHBOARD_USERNAME` | `"admin"` |
-| [`dashboard.enabled`](./values.yaml#L861) | Enable dashboard | `true` |
-| [`dashboard.rateLimitingEnabled`](./values.yaml#L866) | `DASHBOARD_RATE_LIMITING_ENABLED` — enables rate limiting for dashboard authentication to prevent brute force attacks. When enabled, failed authentication attempts are tracked per IP address. | `true` |
-| [`dashboard.rateLimitingMaxRequests`](./values.yaml#L870) | `DASHBOARD_RATE_LIMITING_MAX_REQUESTS` — maximum number of failed authentication attempts allowed per IP address within the time window before blocking. | `5` |
-| [`dashboard.rateLimitingWindowMs`](./values.yaml#L874) | `DASHBOARD_RATE_LIMITING_WINDOW_MS` — time window in milliseconds for tracking failed authentication attempts. After this period, the counter resets. | `60000` |
+| [`dashboard`](./values.yaml#L897) | Document Engine Dashboard settings |  |
+| [`dashboard.auth`](./values.yaml#L917) | Dashboard authentication | [...](./values.yaml#L917) |
+| [`dashboard.auth.externalSecret`](./values.yaml#L927) | Use an external secret for dashboard credentials | [...](./values.yaml#L927) |
+| [`dashboard.auth.externalSecret.name`](./values.yaml#L930) | External secret name | `""` |
+| [`dashboard.auth.externalSecret.passwordKey`](./values.yaml#L936) | Secret key name for the password | `"DASHBOARD_PASSWORD"` |
+| [`dashboard.auth.externalSecret.usernameKey`](./values.yaml#L933) | Secret key name for the username | `"DASHBOARD_USERNAME"` |
+| [`dashboard.auth.password`](./values.yaml#L923) | `DASHBOARD_PASSWORD` — will generate a random password if not set | `""` |
+| [`dashboard.auth.username`](./values.yaml#L920) | `DASHBOARD_USERNAME` | `"admin"` |
+| [`dashboard.enabled`](./values.yaml#L900) | Enable dashboard | `true` |
+| [`dashboard.rateLimitingEnabled`](./values.yaml#L905) | `DASHBOARD_RATE_LIMITING_ENABLED` — enables rate limiting for dashboard authentication to prevent brute force attacks. When enabled, failed authentication attempts are tracked per IP address. | `true` |
+| [`dashboard.rateLimitingMaxRequests`](./values.yaml#L909) | `DASHBOARD_RATE_LIMITING_MAX_REQUESTS` — maximum number of failed authentication attempts allowed per IP address within the time window before blocking. | `5` |
+| [`dashboard.rateLimitingWindowMs`](./values.yaml#L913) | `DASHBOARD_RATE_LIMITING_WINDOW_MS` — time window in milliseconds for tracking failed authentication attempts. After this period, the counter resets. | `60000` |
 
 ### Environment
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`extraEnvFrom`](./values.yaml#L1093) | Extra environment variables from resources | `[]` |
-| [`extraEnvs`](./values.yaml#L1090) | Extra environment variables | `[]` |
-| [`extraVolumeMounts`](./values.yaml#L1099) | Additional volume mounts for Document Engine container | `[]` |
-| [`extraVolumes`](./values.yaml#L1096) | Additional volumes | `[]` |
-| [`image`](./values.yaml#L1049) | Image settings. If `image.tag` is empty, the chart uses the `nutrient.io/image-tag` annotation in `Chart.yaml`, else the chart `appVersion`. `helm show chart` shows both. | [...](./values.yaml#L1049) |
-| [`imagePullSecrets`](./values.yaml#L1057) | Pull secrets | `[]` |
-| [`initContainers`](./values.yaml#L1105) | Init containers | `[]` |
-| [`podSecurityContext`](./values.yaml#L1076) | Pod security context | `{"fsGroup":999}` |
-| [`securityContext`](./values.yaml#L1080) | Security context | `{}` |
-| [`serviceAccount`](./values.yaml#L1069) | ServiceAccount | [...](./values.yaml#L1069) |
-| [`sidecars`](./values.yaml#L1102) | Additional containers | `[]` |
+| [`extraEnvFrom`](./values.yaml#L1132) | Extra environment variables from resources | `[]` |
+| [`extraEnvs`](./values.yaml#L1129) | Extra environment variables | `[]` |
+| [`extraVolumeMounts`](./values.yaml#L1138) | Additional volume mounts for Document Engine container | `[]` |
+| [`extraVolumes`](./values.yaml#L1135) | Additional volumes | `[]` |
+| [`image`](./values.yaml#L1088) | Image settings. If `image.tag` is empty, the chart uses the `nutrient.io/image-tag` annotation in `Chart.yaml`, else the chart `appVersion`. `helm show chart` shows both. | [...](./values.yaml#L1088) |
+| [`imagePullSecrets`](./values.yaml#L1096) | Pull secrets | `[]` |
+| [`initContainers`](./values.yaml#L1144) | Init containers | `[]` |
+| [`podSecurityContext`](./values.yaml#L1115) | Pod security context | `{"fsGroup":999}` |
+| [`securityContext`](./values.yaml#L1119) | Security context | `{}` |
+| [`serviceAccount`](./values.yaml#L1108) | ServiceAccount | [...](./values.yaml#L1108) |
+| [`sidecars`](./values.yaml#L1141) | Additional containers | `[]` |
 
 ### Metadata
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`deploymentAnnotations`](./values.yaml#L1115) | Workload annotations (`Deployment`/`StatefulSet`) | `{}` |
-| [`deploymentExtraSelectorLabels`](./values.yaml#L1120) | Additional selector labels for the workload (`Deployment`/`StatefulSet`) **Note:** Kubernetes selectors are immutable. Changing this value after first install may require recreating the workload. | `{}` |
-| [`fullnameOverride`](./values.yaml#L1064) | Release full name override | `""` |
-| [`nameOverride`](./values.yaml#L1061) | Release name override | `""` |
-| [`podAnnotations`](./values.yaml#L1112) | Pod annotations | `{}` |
-| [`podLabels`](./values.yaml#L1109) | Pod labels | `{}` |
+| [`deploymentAnnotations`](./values.yaml#L1154) | Workload annotations (`Deployment`/`StatefulSet`) | `{}` |
+| [`deploymentExtraSelectorLabels`](./values.yaml#L1159) | Additional selector labels for the workload (`Deployment`/`StatefulSet`) **Note:** Kubernetes selectors are immutable. Changing this value after first install may require recreating the workload. | `{}` |
+| [`fullnameOverride`](./values.yaml#L1103) | Release full name override | `""` |
+| [`nameOverride`](./values.yaml#L1100) | Release name override | `""` |
+| [`podAnnotations`](./values.yaml#L1151) | Pod annotations | `{}` |
+| [`podLabels`](./values.yaml#L1148) | Pod labels | `{}` |
 
 ### Networking
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`envoySidecar`](./values.yaml#L1289) | Envoy sidecar for consistent hashing by document ID | [...](./values.yaml#L1289) |
-| [`envoySidecar.adminPort`](./values.yaml#L1305) | Admin port for Envoy | `9901` |
-| [`envoySidecar.enabled`](./values.yaml#L1292) | Enable Envoy sidecar for consistent hashing | `false` |
-| [`envoySidecar.healthCheck`](./values.yaml#L1309) | Health check configuration for upstream cluster | [...](./values.yaml#L1309) |
-| [`envoySidecar.healthCheck.healthyThreshold`](./values.yaml#L1321) | Healthy threshold | `2` |
-| [`envoySidecar.healthCheck.interval`](./values.yaml#L1315) | Health check interval | `"10s"` |
-| [`envoySidecar.healthCheck.timeout`](./values.yaml#L1312) | Health check timeout | `"5s"` |
-| [`envoySidecar.healthCheck.unhealthyThreshold`](./values.yaml#L1318) | Unhealthy threshold | `2` |
-| [`envoySidecar.image`](./values.yaml#L1296) | Envoy sidecar image configuration | [...](./values.yaml#L1296) |
-| [`envoySidecar.port`](./values.yaml#L1302) | Port where Envoy sidecar listens | `8080` |
-| [`envoySidecar.resources`](./values.yaml#L1325) | Resource limits for Envoy sidecar | [...](./values.yaml#L1325) |
-| [`extraIngresses`](./values.yaml#L1180) | Additional ingresses, e.g. for the dashboard | [...](./values.yaml#L1180) |
-| [`gateway`](./values.yaml#L1196) | Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) | [...](./values.yaml#L1196) |
-| [`gateway.annotations`](./values.yaml#L1202) | Annotations for the HTTPRoute resource | `{}` |
-| [`gateway.enabled`](./values.yaml#L1199) | Enable Gateway API HTTPRoute | `false` |
-| [`gateway.extraHTTPRoutes`](./values.yaml#L1270) | Additional HTTPRoutes, e.g. for the dashboard | [...](./values.yaml#L1270) |
-| [`gateway.gateway`](./values.yaml#L1232) | Optional [Gateway](https://gateway-api.sigs.k8s.io/api-types/gateway/) resource. Most clusters have Gateways managed by platform teams; enable this only if you want the chart to create one. | [...](./values.yaml#L1232) |
-| [`gateway.gateway.addresses`](./values.yaml#L1265) | Gateway [addresses](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayAddress) | `[]` |
-| [`gateway.gateway.annotations`](./values.yaml#L1241) | Annotations for the Gateway resource | `{}` |
-| [`gateway.gateway.enabled`](./values.yaml#L1235) | Create a Gateway resource | `false` |
-| [`gateway.gateway.gatewayClassName`](./values.yaml#L1238) | GatewayClass name (e.g. `amazon-vpc-lattice`, or a custom ALB class) | `""` |
-| [`gateway.gateway.infrastructure`](./values.yaml#L1258) | [Infrastructure](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayInfrastructure) parameters, e.g. `parametersRef` for AWS Load Balancer Controller | `{}` |
-| [`gateway.gateway.labels`](./values.yaml#L1244) | Labels for the Gateway resource | `{}` |
-| [`gateway.gateway.listeners`](./values.yaml#L1247) | Gateway [listeners](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.Listener) | `[]` |
-| [`gateway.hostnames`](./values.yaml#L1216) | Hostnames for the HTTPRoute | `[]` |
-| [`gateway.labels`](./values.yaml#L1205) | Labels for the HTTPRoute resource | `{}` |
-| [`gateway.parentRefs`](./values.yaml#L1210) | References to Gateway resources this route attaches to. When `gateway.gateway.enabled` is true and this is empty, the chart-created Gateway is used automatically. See [ParentRef](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.ParentReference) | `[]` |
-| [`gateway.rules`](./values.yaml#L1222) | HTTP routing rules. When empty, a default catch-all rule routing to the chart service is created. When rules are provided without `backendRefs`, the chart service is used as the default backend. | `[]` |
-| [`ingress`](./values.yaml#L1145) | Ingress | [...](./values.yaml#L1145) |
-| [`ingress.annotations`](./values.yaml#L1154) | Ingress annotations | `{}` |
-| [`ingress.className`](./values.yaml#L1151) | Ingress class name | `""` |
-| [`ingress.enabled`](./values.yaml#L1148) | Enable ingress | `false` |
-| [`ingress.hosts`](./values.yaml#L1157) | Hosts | `[]` |
-| [`ingress.tls`](./values.yaml#L1171) | Ingress TLS section | `[]` |
-| [`networkPolicy`](./values.yaml#L1337) | [Network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) | [...](./values.yaml#L1337) |
-| [`networkPolicy.allowExternal`](./values.yaml#L1345) | Allow access from anywhere | `true` |
-| [`networkPolicy.allowExternalEgress`](./values.yaml#L1369) | Allow the pod to access any range of port and all destinations. | `true` |
-| [`networkPolicy.enabled`](./values.yaml#L1340) | Enable network policy | `true` |
-| [`networkPolicy.extraEgress`](./values.yaml#L1372) | Extra egress rules | `[]` |
-| [`networkPolicy.extraIngress`](./values.yaml#L1348) | Additional ingress rules | `[]` |
-| [`networkPolicy.ingressMatchSelectorLabels`](./values.yaml#L1363) | Allow traffic from other namespaces | `[]` |
-| [`service`](./values.yaml#L1125) | Service | [...](./values.yaml#L1125) |
-| [`service.annotations`](./values.yaml#L1134) | Service annotations | `{}` |
-| [`service.internalTrafficPolicy`](./values.yaml#L1137) | Service internal traffic policy | `"Cluster"` |
-| [`service.port`](./values.yaml#L1131) | Service port — see also `config.port` | `5000` |
-| [`service.trafficDistribution`](./values.yaml#L1140) | Service [traffic distribution policy](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution) | `nil` |
-| [`service.type`](./values.yaml#L1128) | Service type | `"ClusterIP"` |
+| [`envoySidecar`](./values.yaml#L1328) | Envoy sidecar for consistent hashing by document ID | [...](./values.yaml#L1328) |
+| [`envoySidecar.adminPort`](./values.yaml#L1344) | Admin port for Envoy | `9901` |
+| [`envoySidecar.enabled`](./values.yaml#L1331) | Enable Envoy sidecar for consistent hashing | `false` |
+| [`envoySidecar.healthCheck`](./values.yaml#L1348) | Health check configuration for upstream cluster | [...](./values.yaml#L1348) |
+| [`envoySidecar.healthCheck.healthyThreshold`](./values.yaml#L1360) | Healthy threshold | `2` |
+| [`envoySidecar.healthCheck.interval`](./values.yaml#L1354) | Health check interval | `"10s"` |
+| [`envoySidecar.healthCheck.timeout`](./values.yaml#L1351) | Health check timeout | `"5s"` |
+| [`envoySidecar.healthCheck.unhealthyThreshold`](./values.yaml#L1357) | Unhealthy threshold | `2` |
+| [`envoySidecar.image`](./values.yaml#L1335) | Envoy sidecar image configuration | [...](./values.yaml#L1335) |
+| [`envoySidecar.port`](./values.yaml#L1341) | Port where Envoy sidecar listens | `8080` |
+| [`envoySidecar.resources`](./values.yaml#L1364) | Resource limits for Envoy sidecar | [...](./values.yaml#L1364) |
+| [`extraIngresses`](./values.yaml#L1219) | Additional ingresses, e.g. for the dashboard | [...](./values.yaml#L1219) |
+| [`gateway`](./values.yaml#L1235) | Kubernetes [Gateway API](https://gateway-api.sigs.k8s.io/) | [...](./values.yaml#L1235) |
+| [`gateway.annotations`](./values.yaml#L1241) | Annotations for the HTTPRoute resource | `{}` |
+| [`gateway.enabled`](./values.yaml#L1238) | Enable Gateway API HTTPRoute | `false` |
+| [`gateway.extraHTTPRoutes`](./values.yaml#L1309) | Additional HTTPRoutes, e.g. for the dashboard | [...](./values.yaml#L1309) |
+| [`gateway.gateway`](./values.yaml#L1271) | Optional [Gateway](https://gateway-api.sigs.k8s.io/api-types/gateway/) resource. Most clusters have Gateways managed by platform teams; enable this only if you want the chart to create one. | [...](./values.yaml#L1271) |
+| [`gateway.gateway.addresses`](./values.yaml#L1304) | Gateway [addresses](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayAddress) | `[]` |
+| [`gateway.gateway.annotations`](./values.yaml#L1280) | Annotations for the Gateway resource | `{}` |
+| [`gateway.gateway.enabled`](./values.yaml#L1274) | Create a Gateway resource | `false` |
+| [`gateway.gateway.gatewayClassName`](./values.yaml#L1277) | GatewayClass name (e.g. `amazon-vpc-lattice`, or a custom ALB class) | `""` |
+| [`gateway.gateway.infrastructure`](./values.yaml#L1297) | [Infrastructure](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.GatewayInfrastructure) parameters, e.g. `parametersRef` for AWS Load Balancer Controller | `{}` |
+| [`gateway.gateway.labels`](./values.yaml#L1283) | Labels for the Gateway resource | `{}` |
+| [`gateway.gateway.listeners`](./values.yaml#L1286) | Gateway [listeners](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.Listener) | `[]` |
+| [`gateway.hostnames`](./values.yaml#L1255) | Hostnames for the HTTPRoute | `[]` |
+| [`gateway.labels`](./values.yaml#L1244) | Labels for the HTTPRoute resource | `{}` |
+| [`gateway.parentRefs`](./values.yaml#L1249) | References to Gateway resources this route attaches to. When `gateway.gateway.enabled` is true and this is empty, the chart-created Gateway is used automatically. See [ParentRef](https://gateway-api.sigs.k8s.io/reference/spec/#gateway.networking.k8s.io/v1.ParentReference) | `[]` |
+| [`gateway.rules`](./values.yaml#L1261) | HTTP routing rules. When empty, a default catch-all rule routing to the chart service is created. When rules are provided without `backendRefs`, the chart service is used as the default backend. | `[]` |
+| [`ingress`](./values.yaml#L1184) | Ingress | [...](./values.yaml#L1184) |
+| [`ingress.annotations`](./values.yaml#L1193) | Ingress annotations | `{}` |
+| [`ingress.className`](./values.yaml#L1190) | Ingress class name | `""` |
+| [`ingress.enabled`](./values.yaml#L1187) | Enable ingress | `false` |
+| [`ingress.hosts`](./values.yaml#L1196) | Hosts | `[]` |
+| [`ingress.tls`](./values.yaml#L1210) | Ingress TLS section | `[]` |
+| [`networkPolicy`](./values.yaml#L1376) | [Network policy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) | [...](./values.yaml#L1376) |
+| [`networkPolicy.allowExternal`](./values.yaml#L1384) | Allow access from anywhere | `true` |
+| [`networkPolicy.allowExternalEgress`](./values.yaml#L1408) | Allow the pod to access any range of port and all destinations. | `true` |
+| [`networkPolicy.enabled`](./values.yaml#L1379) | Enable network policy | `true` |
+| [`networkPolicy.extraEgress`](./values.yaml#L1411) | Extra egress rules | `[]` |
+| [`networkPolicy.extraIngress`](./values.yaml#L1387) | Additional ingress rules | `[]` |
+| [`networkPolicy.ingressMatchSelectorLabels`](./values.yaml#L1402) | Allow traffic from other namespaces | `[]` |
+| [`service`](./values.yaml#L1164) | Service | [...](./values.yaml#L1164) |
+| [`service.annotations`](./values.yaml#L1173) | Service annotations | `{}` |
+| [`service.internalTrafficPolicy`](./values.yaml#L1176) | Service internal traffic policy | `"Cluster"` |
+| [`service.port`](./values.yaml#L1170) | Service port — see also `config.port` | `5000` |
+| [`service.trafficDistribution`](./values.yaml#L1179) | Service [traffic distribution policy](https://kubernetes.io/docs/concepts/services-networking/service/#traffic-distribution) | `nil` |
+| [`service.type`](./values.yaml#L1167) | Service type | `"ClusterIP"` |
 
 ### Observability
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`observability`](./values.yaml#L902) | Observability settings |  |
-| [`observability.log`](./values.yaml#L906) | Logs | [...](./values.yaml#L906) |
-| [`observability.log.healthcheckLevel`](./values.yaml#L921) | `HEALTHCHECK_LOGLEVEL` — log level for health checks | `"debug"` |
-| [`observability.log.level`](./values.yaml#L909) | `LOG_LEVEL` | `"info"` |
-| [`observability.log.structured`](./values.yaml#L912) | `LOG_STRUCTURED` — enable structured logging in JSON format | `false` |
-| [`observability.log.structuredFlatten`](./values.yaml#L918) | `LOG_STRUCTURED_FLATTEN` — when structured logging is enabled, emit `meta`, `location`, `exception`, and `extra` fields as top-level dotted fields (e.g. `meta.event`, `location.file`) instead of nested JSON. Useful for OpenTelemetry collector pipelines and log backends that index top-level attributes. Only applies when `observability.log.structured` is `true`. | `true` |
-| [`observability.metrics`](./values.yaml#L956) | Metrics configuration | [...](./values.yaml#L956) |
-| [`observability.metrics.customTags`](./values.yaml#L962) | Global metrics tags for all exporters: `METRICS_CUSTOM_TAGS` | *generated* |
-| [`observability.metrics.grafanaDashboard`](./values.yaml#L1004) | Grafana dashboard | [...](./values.yaml#L1004) |
-| [`observability.metrics.grafanaDashboard.configMap`](./values.yaml#L1012) | ConfigMap parameters | [...](./values.yaml#L1012) |
-| [`observability.metrics.grafanaDashboard.configMap.labels`](./values.yaml#L1015) | ConfigMap labels | `{"grafana_dashboard":"1"}` |
-| [`observability.metrics.grafanaDashboard.enabled`](./values.yaml#L1008) | Enable Grafana dashboard. To work, requires Prometheus metrics enabled in `observability.metrics.prometheusEndpoint.enabled` | `false` |
-| [`observability.metrics.grafanaDashboard.tags`](./values.yaml#L1025) | Dashboard tags | `["Nutrient","document-engine"]` |
-| [`observability.metrics.grafanaDashboard.title`](./values.yaml#L1022) | Dashboard title | *generated* |
-| [`observability.metrics.prometheusEndpoint`](./values.yaml#L966) | Prometheus metrics endpoint settings | [...](./values.yaml#L966) |
-| [`observability.metrics.prometheusEndpoint.enabled`](./values.yaml#L969) | Enable Prometheus metrics endpoint, `ENABLE_PROMETHEUS` | `false` |
-| [`observability.metrics.prometheusEndpoint.port`](./values.yaml#L972) | Port for the Prometheus metrics endpoint, `PROMETHEUS_PORT` | `10254` |
-| [`observability.metrics.prometheusRule`](./values.yaml#L996) | Prometheus [PrometheusRule](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.PrometheusRule) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L996) |
-| [`observability.metrics.serviceMonitor`](./values.yaml#L981) | Prometheus [ServiceMonitor](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.ServiceMonitor) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L981) |
-| [`observability.metrics.statsd`](./values.yaml#L1031) | StatsD parameters | [...](./values.yaml#L1031) |
-| [`observability.metrics.statsd.customTags`](./values.yaml#L1044) | StatsD custom tags, `STATSD_CUSTOM_TAGS` | `` |
-| [`observability.metrics.statsd.port`](./values.yaml#L1040) | StatsD port, `STATSD_PORT` | `9125` |
-| [`observability.opentelemetry`](./values.yaml#L925) | OpenTelemetry settings | [...](./values.yaml#L925) |
-| [`observability.opentelemetry.enabled`](./values.yaml#L928) | Enable OpenTelemetry (`ENABLE_OPENTELEMETRY`), only tracing is currently supported | `false` |
-| [`observability.opentelemetry.otelPropagators`](./values.yaml#L944) | `OTEL_PROPAGATORS`, propagators | `""` |
-| [`observability.opentelemetry.otelResourceAttributes`](./values.yaml#L941) | `OTEL_RESOURCE_ATTRIBUTES`, resource attributes | `""` |
-| [`observability.opentelemetry.otelServiceName`](./values.yaml#L938) | `OTEL_SERVICE_NAME`, service name | `""` |
-| [`observability.opentelemetry.otelTracesSampler`](./values.yaml#L949) | `OTEL_TRACES_SAMPLER`, should normally not be touched to allow custom `parent_based` work, but something like `parentbased_traceidratio` may be considered | `""` |
-| [`observability.opentelemetry.otelTracesSamplerArg`](./values.yaml#L952) | `OTEL_TRACES_SAMPLER_ARG`, argument for the sampler | `""` |
-| [`observability.opentelemetry.otlpExporterEndpoint`](./values.yaml#L932) | https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/ `OTEL_EXPORTER_OTLP_ENDPOINT`, if not set, defaults to `http://localhost:4317` | `""` |
-| [`observability.opentelemetry.otlpExporterProtocol`](./values.yaml#L935) | `OTEL_EXPORTER_OTLP_PROTOCOL`, if not set, defaults to `grpc` | `""` |
+| [`observability`](./values.yaml#L941) | Observability settings |  |
+| [`observability.log`](./values.yaml#L945) | Logs | [...](./values.yaml#L945) |
+| [`observability.log.healthcheckLevel`](./values.yaml#L960) | `HEALTHCHECK_LOGLEVEL` — log level for health checks | `"debug"` |
+| [`observability.log.level`](./values.yaml#L948) | `LOG_LEVEL` | `"info"` |
+| [`observability.log.structured`](./values.yaml#L951) | `LOG_STRUCTURED` — enable structured logging in JSON format | `false` |
+| [`observability.log.structuredFlatten`](./values.yaml#L957) | `LOG_STRUCTURED_FLATTEN` — when structured logging is enabled, emit `meta`, `location`, `exception`, and `extra` fields as top-level dotted fields (e.g. `meta.event`, `location.file`) instead of nested JSON. Useful for OpenTelemetry collector pipelines and log backends that index top-level attributes. Only applies when `observability.log.structured` is `true`. | `true` |
+| [`observability.metrics`](./values.yaml#L995) | Metrics configuration | [...](./values.yaml#L995) |
+| [`observability.metrics.customTags`](./values.yaml#L1001) | Global metrics tags for all exporters: `METRICS_CUSTOM_TAGS` | *generated* |
+| [`observability.metrics.grafanaDashboard`](./values.yaml#L1043) | Grafana dashboard | [...](./values.yaml#L1043) |
+| [`observability.metrics.grafanaDashboard.configMap`](./values.yaml#L1051) | ConfigMap parameters | [...](./values.yaml#L1051) |
+| [`observability.metrics.grafanaDashboard.configMap.labels`](./values.yaml#L1054) | ConfigMap labels | `{"grafana_dashboard":"1"}` |
+| [`observability.metrics.grafanaDashboard.enabled`](./values.yaml#L1047) | Enable Grafana dashboard. To work, requires Prometheus metrics enabled in `observability.metrics.prometheusEndpoint.enabled` | `false` |
+| [`observability.metrics.grafanaDashboard.tags`](./values.yaml#L1064) | Dashboard tags | `["Nutrient","document-engine"]` |
+| [`observability.metrics.grafanaDashboard.title`](./values.yaml#L1061) | Dashboard title | *generated* |
+| [`observability.metrics.prometheusEndpoint`](./values.yaml#L1005) | Prometheus metrics endpoint settings | [...](./values.yaml#L1005) |
+| [`observability.metrics.prometheusEndpoint.enabled`](./values.yaml#L1008) | Enable Prometheus metrics endpoint, `ENABLE_PROMETHEUS` | `false` |
+| [`observability.metrics.prometheusEndpoint.port`](./values.yaml#L1011) | Port for the Prometheus metrics endpoint, `PROMETHEUS_PORT` | `10254` |
+| [`observability.metrics.prometheusRule`](./values.yaml#L1035) | Prometheus [PrometheusRule](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.PrometheusRule) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L1035) |
+| [`observability.metrics.serviceMonitor`](./values.yaml#L1020) | Prometheus [ServiceMonitor](https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#monitoring.coreos.com/v1.ServiceMonitor) Requires `observability.metrics.prometheusEndpoint.enabled` to be `true` | [...](./values.yaml#L1020) |
+| [`observability.metrics.statsd`](./values.yaml#L1070) | StatsD parameters | [...](./values.yaml#L1070) |
+| [`observability.metrics.statsd.customTags`](./values.yaml#L1083) | StatsD custom tags, `STATSD_CUSTOM_TAGS` | `` |
+| [`observability.metrics.statsd.port`](./values.yaml#L1079) | StatsD port, `STATSD_PORT` | `9125` |
+| [`observability.opentelemetry`](./values.yaml#L964) | OpenTelemetry settings | [...](./values.yaml#L964) |
+| [`observability.opentelemetry.enabled`](./values.yaml#L967) | Enable OpenTelemetry (`ENABLE_OPENTELEMETRY`), only tracing is currently supported | `false` |
+| [`observability.opentelemetry.otelPropagators`](./values.yaml#L983) | `OTEL_PROPAGATORS`, propagators | `""` |
+| [`observability.opentelemetry.otelResourceAttributes`](./values.yaml#L980) | `OTEL_RESOURCE_ATTRIBUTES`, resource attributes | `""` |
+| [`observability.opentelemetry.otelServiceName`](./values.yaml#L977) | `OTEL_SERVICE_NAME`, service name | `""` |
+| [`observability.opentelemetry.otelTracesSampler`](./values.yaml#L988) | `OTEL_TRACES_SAMPLER`, should normally not be touched to allow custom `parent_based` work, but something like `parentbased_traceidratio` may be considered | `""` |
+| [`observability.opentelemetry.otelTracesSamplerArg`](./values.yaml#L991) | `OTEL_TRACES_SAMPLER_ARG`, argument for the sampler | `""` |
+| [`observability.opentelemetry.otlpExporterEndpoint`](./values.yaml#L971) | https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/ `OTEL_EXPORTER_OTLP_ENDPOINT`, if not set, defaults to `http://localhost:4317` | `""` |
+| [`observability.opentelemetry.otlpExporterProtocol`](./values.yaml#L974) | `OTEL_EXPORTER_OTLP_PROTOCOL`, if not set, defaults to `grpc` | `""` |
 
 ### Data Extraction
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`modelCache`](./values.yaml#L1554) | Shared prepared Data Extraction models and a private cache for each replica. | [...](./values.yaml#L1554) |
-| [`modelCache.accessModes`](./values.yaml#L1570) | Access modes for the prepared claim. Use ReadWriteMany for replicas on different nodes. | `["ReadWriteOnce"]` |
-| [`modelCache.enabled`](./values.yaml#L1557) | Enable the shared model preparation Job with Document Engine 1.22.0 or later. | `false` |
-| [`modelCache.profile`](./values.yaml#L1561) | Select CPU or GPU preparation and serving. @schema enum: [cpu, gpu] | `"cpu"` |
-| [`modelCache.revision`](./values.yaml#L1574) | Change to prepare a new source if the contents of an external license Secret or mutable image tag change. | `""` |
-| [`modelCache.size`](./values.yaml#L1564) | Capacity of the shared prepared claim and each private Pod cache. | `"27Gi"` |
-| [`modelCache.storageClassName`](./values.yaml#L1567) | Leave empty to use the cluster default storage class. | `""` |
+| [`modelCache`](./values.yaml#L1593) | Shared prepared Data Extraction models and a private cache for each replica. | [...](./values.yaml#L1593) |
+| [`modelCache.accessModes`](./values.yaml#L1609) | Access modes for the prepared claim. Use ReadWriteMany for replicas on different nodes. | `["ReadWriteOnce"]` |
+| [`modelCache.enabled`](./values.yaml#L1596) | Enable the shared model preparation Job with Document Engine 1.22.0 or later. | `false` |
+| [`modelCache.profile`](./values.yaml#L1600) | Select CPU or GPU preparation and serving. @schema enum: [cpu, gpu] | `"cpu"` |
+| [`modelCache.revision`](./values.yaml#L1613) | Change to prepare a new source if the contents of an external license Secret or mutable image tag change. | `""` |
+| [`modelCache.size`](./values.yaml#L1603) | Capacity of the shared prepared claim and each private Pod cache. | `"27Gi"` |
+| [`modelCache.storageClassName`](./values.yaml#L1606) | Leave empty to use the cluster default storage class. | `""` |
 
 ### Pod lifecycle
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`lifecycle`](./values.yaml#L1432) | [Lifecycle](https://kubernetes.io/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/) | `map[]` |
-| [`livenessProbe`](./values.yaml#L1402) | [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1402) |
-| [`readinessProbe`](./values.yaml#L1415) | [Readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1415) |
-| [`startupProbe`](./values.yaml#L1389) | [Startup probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1389) |
-| [`terminationGracePeriodSeconds`](./values.yaml#L1428) | [Termination grace period](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). How long Kubernetes waits after `SIGTERM` before `SIGKILL`. To let a long request finish, keep the pod out of rotation before `SIGTERM` using `lifecycle`, and size this above that delay. | `65` |
+| [`lifecycle`](./values.yaml#L1471) | [Lifecycle](https://kubernetes.io/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/) | `map[]` |
+| [`livenessProbe`](./values.yaml#L1441) | [Liveness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1441) |
+| [`readinessProbe`](./values.yaml#L1454) | [Readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1454) |
+| [`startupProbe`](./values.yaml#L1428) | [Startup probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) | [...](./values.yaml#L1428) |
+| [`terminationGracePeriodSeconds`](./values.yaml#L1467) | [Termination grace period](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). How long Kubernetes waits after `SIGTERM` before `SIGKILL`. To let a long request finish, keep the pod out of rotation before `SIGTERM` using `lifecycle`, and size this above that delay. | `65` |
 
 ### Scheduling
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`affinity`](./values.yaml#L1487) | Node affinity | `{}` |
-| [`autoscaling`](./values.yaml#L1440) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1440) |
-| [`nodeSelector`](./values.yaml#L1484) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
-| [`podDisruptionBudget`](./values.yaml#L1477) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1477) |
-| [`priorityClassName`](./values.yaml#L1496) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
-| [`replicaCount`](./values.yaml#L1465) | Number of replicas | `1` |
-| [`resources`](./values.yaml#L1462) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
-| [`schedulerName`](./values.yaml#L1499) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
-| [`tolerations`](./values.yaml#L1490) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
-| [`topologySpreadConstraints`](./values.yaml#L1493) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
-| [`updateStrategy`](./values.yaml#L1468) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
+| [`affinity`](./values.yaml#L1526) | Node affinity | `{}` |
+| [`autoscaling`](./values.yaml#L1479) | [Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | [...](./values.yaml#L1479) |
+| [`nodeSelector`](./values.yaml#L1523) | [Node selector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) | `{}` |
+| [`podDisruptionBudget`](./values.yaml#L1516) | [Pod disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) | [...](./values.yaml#L1516) |
+| [`priorityClassName`](./values.yaml#L1535) | [Priority classs](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/) | `""` |
+| [`replicaCount`](./values.yaml#L1504) | Number of replicas | `1` |
+| [`resources`](./values.yaml#L1501) | [Resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | `{}` |
+| [`schedulerName`](./values.yaml#L1538) | [Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) | `""` |
+| [`tolerations`](./values.yaml#L1529) | [Node tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) | `[]` |
+| [`topologySpreadConstraints`](./values.yaml#L1532) | [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) | `[]` |
+| [`updateStrategy`](./values.yaml#L1507) | [Update strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy) | `{"rollingUpdate":{},"type":"RollingUpdate"}` |
 
 ### Storage resource definitions
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| [`cloudNativePG`](./values.yaml#L1504) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1504) |
-| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1539) | Cluster annotations | `{}` |
-| [`cloudNativePG.clusterLabels`](./values.yaml#L1536) | Cluster labels | `{}` |
-| [`cloudNativePG.clusterName`](./values.yaml#L1516) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
-| [`cloudNativePG.clusterSpec`](./values.yaml#L1520) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1520) |
-| [`cloudNativePG.enabled`](./values.yaml#L1507) | Enable CloudNativePG resources | `false` |
-| [`cloudNativePG.networkPolicy`](./values.yaml#L1548) | Network policy to allow access to the cluster | `{"enabled":true}` |
-| [`cloudNativePG.operatorNamespace`](./values.yaml#L1510) | CloudNativePG operator namespace | `"cnpg-system"` |
-| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1513) | CloudNativePG operator release name | `"cloudnative-pg"` |
-| [`cloudNativePG.superuserSecret`](./values.yaml#L1542) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
+| [`cloudNativePG`](./values.yaml#L1543) | [CloudNativePG](https://cloudnative-pg.io/) resources | [...](./values.yaml#L1543) |
+| [`cloudNativePG.clusterAnnotations`](./values.yaml#L1578) | Cluster annotations | `{}` |
+| [`cloudNativePG.clusterLabels`](./values.yaml#L1575) | Cluster labels | `{}` |
+| [`cloudNativePG.clusterName`](./values.yaml#L1555) | CloudNativePG custom Cluster name | `"{{ .Release.Name }}-postgres"` |
+| [`cloudNativePG.clusterSpec`](./values.yaml#L1559) | CloudNativePG [cluster spec](https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/#postgresql-cnpg-io-v1-ClusterSpec) | [...](./values.yaml#L1559) |
+| [`cloudNativePG.enabled`](./values.yaml#L1546) | Enable CloudNativePG resources | `false` |
+| [`cloudNativePG.networkPolicy`](./values.yaml#L1587) | Network policy to allow access to the cluster | `{"enabled":true}` |
+| [`cloudNativePG.operatorNamespace`](./values.yaml#L1549) | CloudNativePG operator namespace | `"cnpg-system"` |
+| [`cloudNativePG.operatorReleaseName`](./values.yaml#L1552) | CloudNativePG operator release name | `"cloudnative-pg"` |
+| [`cloudNativePG.superuserSecret`](./values.yaml#L1581) | Superuser secret to use with the cluster | `{"create":true,"password":"despair","username":"postgres"}` |
 
 ### Other Values
 
@@ -1086,7 +1102,7 @@ Note:
 | [`config.hoard.binaryCopyThreshold`](./values.yaml#L267) | `HOARD_BINARY_COPY_THRESHOLD` — internal parameter, do not change unless explicitly recommended by Nutrient support. | `2` |
 | [`config.http2SharedRendering.checkinTimeoutMilliseconds`](./values.yaml#L278) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKIN_TIMEOUT` — document processing daemon checkin timeout. Do not change unless explicitly recommended by Nutrient support. | `0` |
 | [`config.http2SharedRendering.checkoutTimeoutMilliseconds`](./values.yaml#L281) | `HTTP2_SHARED_RENDERING_PROCESS_CHECKOUT_TIMEOUT` — document processing daemon checkout timeout. Do not change unless explicitly recommended by Nutrient support. | `5000` |
-| [`revisionHistoryLimit`](./values.yaml#L1472) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
+| [`revisionHistoryLimit`](./values.yaml#L1511) | [Revision history limit](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#clean-up-policy) | `10` |
 
 ## Contribution
 
