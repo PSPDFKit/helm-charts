@@ -2,6 +2,8 @@
 
 - [Changelog](#changelog)
   - [8.13.0 (unreleased)](#8130-unreleased)
+  - [8.12.2 (2026-12-22)](#8122-2026-12-22)
+  - [8.12.1 (2026-12-18)](#8121-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
   - [8.11.0 (2026-12-03)](#8110-2026-12-03)
   - [8.10.0 (2026-12-02)](#8100-2026-12-02)
@@ -252,7 +254,25 @@
 
 ## 8.13.0 (unreleased)
 
+* Document Engine 1.22.0.
 * Added `documentAuthoring` values (`enabled`, `writeIntervalMs`, `maxStateBytes`, `collabMaxMemoryBytes` and `jobs.*`) for editable DOCX and XLSX documents with Nutrient Document Authoring. They set the `DOCUMENT_AUTHORING_*` environment variables. Nothing changes until `documentAuthoring.enabled` is `true`.
+* Added `remoteSources.s3` and `remoteSources.azure` for the S3 and Azure Blob Storage remote sources of Document Engine 1.22.0 and later: endpoints, roles and identities go to the ConfigMap, keys and client secrets to the chart Secret, or to your own Secret with `externalSecretName`. Unless `remoteSources.s3.externalSecretName` is set, the chart fails when only one of `remoteSources.s3.accessKeyId` and `remoteSources.s3.secretAccessKey` is set.
+* Added `assetStorage.azure.tenantId`, `clientId`, `clientSecret` and `clientCertificatePath` for Azure asset storage with a Microsoft Entra service principal (Document Engine 1.22.0 and later).
+* Added a README section on cloud identity: IRSA, EKS Pod Identity, AKS workload identity and Azure service principals, and which identity asset storage, remote sources and PostgreSQL sign-in use.
+* Clarified that `assetStorage.azure.externalSecretName` makes the chart ignore `assetStorage.azure.accountName`: the Secret must hold the account name or the connection string.
+* Added `database.postgres.auth`: with `azure` or `aws`, Document Engine signs in to PostgreSQL with a Microsoft Entra ID or AWS IAM token instead of a password. The migration job can have its own login, with `database.migrationJob.username` and `database.migrationJob.serviceAccount`. Needs Document Engine 1.22.0 or later. See [PostgreSQL without a password](https://github.com/PSPDFKit/helm-charts/tree/master/charts/document-engine#postgresql-without-a-password).
+* `config.requestTimeoutSeconds` is no longer set by default. Before, the chart set it to `60`, which would override the 10-minute default that Document Engine 1.22.0 has for Data Extraction requests. All other requests, and earlier Document Engine versions, keep their 60-second default. A value you set yourself still applies to every request. `helm upgrade --reuse-values` also keeps the old `60`: use `--reset-then-reuse-values` (Helm 3.14 or later) to get the new default. An ingress, gateway or load balancer in front of Document Engine has its own timeout, which must be longer than 10 minutes for long Data Extraction requests.
+* The defaults of all new values keep the current behavior. An existing deployment renders the same as before, except for `SERVER_REQUEST_TIMEOUT`.
+
+## 8.12.2 (2026-12-22)
+
+* Fixed the database migration Job failing when `database.postgres.externalSecretName` is set. The Job didn't load that Secret, so it had no `PGUSER` to grant permissions to. It now loads it before `externalAdminSecretName`.
+  * If the Secret sets `PGHOST`, `PGPORT`, `PGDATABASE` or `PGSSL`, the Job now uses those values, as the application pods do.
+  * The grant also revokes the `PUBLIC` role's access to the database and its tables, so other roles that use the database need their own grants.
+
+## 8.12.1 (2026-12-18)
+
+* The `helm test` pods `test-api-build` and `test-api-documents` now read only `API_AUTH_TOKEN`, from the chart Secret or from `apiAuth.externalSecret`, instead of loading the whole chart Secret.
 
 ## 8.12.0 (2026-12-14)
 

@@ -75,21 +75,18 @@ spec:
   containers:
     - name: poke-api
       image: curlimages/curl
-      envFrom:
-        - secretRef:
-            name: {{ include "document-engine.fullname" . }}
-      {{- if .Values.apiAuth.externalSecret.name }}
-        {{- with .Values.apiAuth.externalSecret }}
-          {{- if .apiTokenKey }}
       env:
         - name: API_AUTH_TOKEN
           valueFrom:
             secretKeyRef:
-              name: {{ .name }}
-              key: {{ .apiTokenKey }}
-          {{- end }}
-        {{- end }}
-      {{- end }}
+            {{- if and .Values.apiAuth.externalSecret.name
+                      .Values.apiAuth.externalSecret.apiTokenKey }}
+              name: {{ .Values.apiAuth.externalSecret.name }}
+              key: {{ .Values.apiAuth.externalSecret.apiTokenKey }}
+            {{- else }}
+              name: {{ include "document-engine.fullname" . }}
+              key: API_AUTH_TOKEN
+            {{- end }}
       command:
         - /script/run.sh
       volumeMounts:
