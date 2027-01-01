@@ -16,45 +16,91 @@ With the annotation, the tag must:
 - exist in every registry below, as an image index with linux/amd64 and
   linux/arm64;
 - have the same index digest in every registry.
+
+Docker Hub serves the index, which has the platforms. ECR Public is only asked
+for the tag's digest: it limits anonymous downloads, and CI runners share IP
+addresses. The digest is the hash of the index, so the same digest means the
+same index, with the same platforms.
 """
 
 import argparse
+import functools
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+import urllib.request
 
 import yaml
 
 ANNOTATION = "nutrient.io/image-tag"
-REPOSITORIES = (
-    "docker.io/pspdfkit/document-engine",
-    "public.ecr.aws/pspdfkit/document-engine",
-)
+DOCKER_HUB = "docker.io/pspdfkit/document-engine"
+ECR_PUBLIC = "public.ecr.aws/pspdfkit/document-engine"
 PLATFORMS = ("linux/amd64", "linux/arm64")
 TAG = re.compile(r"(?P<version>\d+\.\d+\.\d+)-r\d{8}(?:\d{4})?")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+MANIFEST_TYPES = (
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+)
 
 
 class Unavailable(Exception):
     pass
 
 
-def inspect(reference, attempts=3, delay=10):
+def retried(lookup, attempts=3, delay=10):
+    """LOOKUP, called again when it raises Unavailable."""
+    @functools.wraps(lookup)
+    def wrapper(reference):
+        for attempt in range(1, attempts):
+            try:
+                return lookup(reference)
+            except Unavailable:
+                time.sleep(delay * attempt)
+        return lookup(reference)
+    return wrapper
+
+
+@retried
+def inspect(reference):
     """The raw manifest of REFERENCE, as the registry serves it."""
-    for attempt in range(1, attempts + 1):
-        result = subprocess.run(
-            ["docker", "buildx", "imagetools", "inspect", "--raw", reference],
-            capture_output=True,
+    result = subprocess.run(
+        ["docker", "buildx", "imagetools", "inspect", "--raw", reference],
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        raise Unavailable(f"{reference}: {result.stderr.decode(errors='replace').strip()}")
+    return result.stdout
+
+
+@retried
+def resolve(reference):
+    """The digest REFERENCE names, from a HEAD request that downloads no manifest."""
+    name, tag = reference.rsplit(":", 1)
+    host, repository = name.split("/", 1)
+    try:
+        token_url = f"https://{host}/token/?service={host}&scope=repository:{repository}:pull"
+        with urllib.request.urlopen(token_url, timeout=30) as response:
+            token = json.load(response).get("token")
+        request = urllib.request.Request(
+            f"https://{host}/v2/{repository}/manifests/{tag}",
+            method="HEAD",
+            headers={"Authorization": f"Bearer {token}", "Accept": ", ".join(MANIFEST_TYPES)},
         )
-        if result.returncode == 0:
-            return result.stdout
-        error = result.stderr.decode(errors="replace").strip()
-        if attempt < attempts:
-            time.sleep(delay * attempt)
-    raise Unavailable(f"{reference}: {error}")
+        with urllib.request.urlopen(request, timeout=30) as response:
+            digest = response.headers.get("Docker-Content-Digest") or ""
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise Unavailable(f"{reference}: {error}")
+    if not DIGEST.fullmatch(digest):
+        raise Unavailable(f"{reference}: the registry gave no digest.")
+    return digest
 
 
 def image_fields(chart_text):
@@ -63,7 +109,7 @@ def image_fields(chart_text):
     return annotations.get(ANNOTATION), chart.get("appVersion")
 
 
-def check(chart_text, inspect=inspect, *, base_chart_text=None):
+def check(chart_text, *, inspect=inspect, resolve=resolve, base_chart_text=None):
     """Return a list of lines that say what passed. Raise Unavailable on failure."""
     tag, app_version = image_fields(chart_text)
     if tag is None:
@@ -80,34 +126,31 @@ def check(chart_text, inspect=inspect, *, base_chart_text=None):
     if match["version"] != app_version:
         raise Unavailable(f"{ANNOTATION} '{tag}' is a rebuild of {match['version']}, but appVersion is {app_version}.")
 
-    lines = []
-    digests = {}
-    for repository in REPOSITORIES:
-        reference = f"{repository}:{tag}"
-        raw = inspect(reference)
-        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
-        try:
-            manifests = json.loads(raw).get("manifests")
-        except ValueError:
-            manifests = None
-        if not manifests:
-            raise Unavailable(f"{reference} is not a multi-platform image index.")
-        platforms = {
-            f"{m.get('platform', {}).get('os')}/{m.get('platform', {}).get('architecture')}" for m in manifests
-        }
-        missing = [p for p in PLATFORMS if p not in platforms]
-        if missing:
-            raise Unavailable(f"{reference} has no {', '.join(missing)} image.")
-        digests[repository] = digest
-        lines.append(f"{reference}: {digest}, {', '.join(PLATFORMS)}")
+    reference = f"{DOCKER_HUB}:{tag}"
+    raw = inspect(reference)
+    digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+    try:
+        manifests = json.loads(raw).get("manifests")
+    except ValueError:
+        manifests = None
+    if not manifests:
+        raise Unavailable(f"{reference} is not a multi-platform image index.")
+    platforms = {f"{m.get('platform', {}).get('os')}/{m.get('platform', {}).get('architecture')}" for m in manifests}
+    missing = [p for p in PLATFORMS if p not in platforms]
+    if missing:
+        raise Unavailable(f"{reference} has no {', '.join(missing)} image.")
 
-    if len(set(digests.values())) != 1:
+    ecr_reference = f"{ECR_PUBLIC}:{tag}"
+    ecr_digest = resolve(ecr_reference)
+    if ecr_digest != digest:
         raise Unavailable(
-            "The registries have different images for the tag: "
-            + ", ".join(f"{repository} {digest}" for repository, digest in digests.items())
+            f"The registries have different images for the tag: {DOCKER_HUB} {digest}, {ECR_PUBLIC} {ecr_digest}"
         )
-    lines.append(f"{tag} is public, the same image in every registry.")
-    return lines
+    return [
+        f"{reference}: {digest}, {', '.join(PLATFORMS)}",
+        f"{ecr_reference}: {ecr_digest}",
+        f"{tag} is public, the same image in every registry.",
+    ]
 
 
 def main(argv):

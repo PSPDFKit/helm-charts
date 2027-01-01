@@ -6,11 +6,15 @@ not the repository's Chart.yaml, so a rebuild chart on a branch does not
 change what the tests check.
 """
 
+from email.message import Message
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
+import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("image_available", ROOT / ".github/scripts/image_available.py")
@@ -45,6 +49,10 @@ def index(*platforms):
     }).encode()
 
 
+def sha256(raw):
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
 class Registries:
     """What each repository serves, by tag. A missing entry is not found."""
 
@@ -52,8 +60,15 @@ class Registries:
         self.by_repository = by_repository
         self.asked = []
 
-    def __call__(self, reference):
-        self.asked.append(reference)
+    def inspect(self, reference):
+        self.asked.append(("inspect", reference))
+        return self.manifest(reference)
+
+    def resolve(self, reference):
+        self.asked.append(("resolve", reference))
+        return sha256(self.manifest(reference))
+
+    def manifest(self, reference):
         repository, tag = reference.rsplit(":", 1)
         raw = self.by_repository.get(repository.split("/")[0], {}).get(tag)
         if raw is None:
@@ -68,9 +83,21 @@ def both(raw=PUBLIC, tag=TAG):
     return Registries(**{"docker.io": {tag: raw}, "public.ecr.aws": {tag: raw}})
 
 
+def check(text, registries, **options):
+    return image_available.check(text, inspect=registries.inspect, resolve=registries.resolve, **options)
+
+
+# Only Docker Hub serves the index. ECR Public limits anonymous downloads, so
+# it is asked for the digest.
+LOOKUPS = [
+    ("inspect", f"docker.io/pspdfkit/document-engine:{TAG}"),
+    ("resolve", f"public.ecr.aws/pspdfkit/document-engine:{TAG}"),
+]
+
+
 class ImageAvailableTest(unittest.TestCase):
     def check(self, text, registries):
-        return image_available.check(text, inspect=registries)
+        return check(text, registries)
 
     def assertFails(self, text, registries, message):
         with self.assertRaisesRegex(image_available.Unavailable, message):
@@ -87,33 +114,27 @@ class ImageAvailableTest(unittest.TestCase):
     def test_unrelated_chart_changes_skip_registry_queries(self):
         registries = Registries()
         updated = rebuild_chart().replace("8.11.1", "8.11.2") + '  artifacthub.io/license: "BSD-3-Clause"\n'
-        image_available.check(updated, inspect=registries, base_chart_text=rebuild_chart())
+        check(updated, registries, base_chart_text=rebuild_chart())
         self.assertEqual(registries.asked, [])
 
     def test_added_or_changed_tag_queries_both_registries(self):
         for base in (CHART, rebuild_chart(tag="1.21.0-r20261208")):
             with self.subTest(base=base):
                 registries = both()
-                image_available.check(rebuild_chart(), inspect=registries, base_chart_text=base)
-                self.assertEqual(registries.asked, [
-                    f"docker.io/pspdfkit/document-engine:{TAG}",
-                    f"public.ecr.aws/pspdfkit/document-engine:{TAG}",
-                ])
+                check(rebuild_chart(), registries, base_chart_text=base)
+                self.assertEqual(registries.asked, LOOKUPS)
 
     def test_app_version_change_alone_rejects_stale_tag(self):
         with self.assertRaisesRegex(image_available.Unavailable, "but appVersion is 1.22.0"):
-            image_available.check(rebuild_chart(app_version="1.22.0"), inspect=Registries(),
-                                  base_chart_text=rebuild_chart())
+            check(rebuild_chart(app_version="1.22.0"), Registries(), base_chart_text=rebuild_chart())
 
     def test_public_tag_passes(self):
         registries = both()
         lines = self.check(rebuild_chart(), registries)
-        self.assertEqual(registries.asked, [
-            f"docker.io/pspdfkit/document-engine:{TAG}",
-            f"public.ecr.aws/pspdfkit/document-engine:{TAG}",
-        ])
-        digest = "sha256:" + hashlib.sha256(PUBLIC).hexdigest()
+        self.assertEqual(registries.asked, LOOKUPS)
+        digest = sha256(PUBLIC)
         self.assertIn(f"docker.io/pspdfkit/document-engine:{TAG}: {digest}, linux/amd64, linux/arm64", lines)
+        self.assertIn(f"public.ecr.aws/pspdfkit/document-engine:{TAG}: {digest}", lines)
         self.assertEqual(lines[-1], f"{TAG} is public, the same image in every registry.")
 
     def test_rebuild_tag_with_time_passes(self):
@@ -149,7 +170,6 @@ class ImageAvailableTest(unittest.TestCase):
 
     def test_main_reports_a_failure_as_an_error_annotation(self):
         import contextlib
-        import io
         import tempfile
 
         with tempfile.TemporaryDirectory() as directory:
@@ -159,6 +179,61 @@ class ImageAvailableTest(unittest.TestCase):
                 status = image_available.main(["image_available.py", directory])
         self.assertEqual(status, 1)
         self.assertTrue(output.getvalue().startswith(f"::error file={directory}/Chart.yaml::"))
+
+
+class ResolveTest(unittest.TestCase):
+    """The ECR Public digest lookup, with urlopen replaced by a fake."""
+
+    REFERENCE = f"public.ecr.aws/pspdfkit/document-engine:{TAG}"
+
+    def resolve(self, *answers):
+        """Resolve REFERENCE. Each lookup gets a token, then the next of ANSWERS."""
+        answers = list(answers)
+        self.requests = []
+
+        def urlopen(request, timeout):
+            if isinstance(request, str):
+                return Response(body=b'{"token": "anonymous"}')
+            self.requests.append(request)
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with mock.patch.object(image_available.urllib.request, "urlopen", urlopen), \
+                mock.patch.object(image_available.time, "sleep"):
+            return image_available.resolve(self.REFERENCE)
+
+    def http_error(self, status, reason):
+        return urllib.error.HTTPError("https://public.ecr.aws/", status, reason, Message(), None)
+
+    def test_reads_the_digest_without_downloading_the_manifest(self):
+        digest = sha256(PUBLIC)
+        self.assertEqual(self.resolve(Response(digest)), digest)
+        [request] = self.requests
+        self.assertEqual(request.get_method(), "HEAD")
+        self.assertEqual(request.full_url, f"https://public.ecr.aws/v2/pspdfkit/document-engine/manifests/{TAG}")
+        self.assertEqual(request.get_header("Authorization"), "Bearer anonymous")
+        self.assertIn("application/vnd.docker.distribution.manifest.list.v2+json", request.get_header("Accept"))
+
+    def test_tries_again_after_an_error(self):
+        digest = sha256(PUBLIC)
+        self.assertEqual(self.resolve(self.http_error(503, "Service Unavailable"), Response(digest)), digest)
+
+    def test_tag_that_stays_missing_fails(self):
+        with self.assertRaisesRegex(image_available.Unavailable, f"{TAG}: HTTP Error 404: Not Found"):
+            self.resolve(*[self.http_error(404, "Not Found") for _ in range(3)])
+        self.assertEqual(len(self.requests), 3)
+
+    def test_answer_without_a_digest_fails(self):
+        with self.assertRaisesRegex(image_available.Unavailable, "the registry gave no digest"):
+            self.resolve(Response(), Response(), Response())
+
+
+class Response(io.BytesIO):
+    def __init__(self, digest=None, body=b""):
+        super().__init__(body)
+        self.headers = {"Docker-Content-Digest": digest} if digest else {}
 
 
 if __name__ == "__main__":
