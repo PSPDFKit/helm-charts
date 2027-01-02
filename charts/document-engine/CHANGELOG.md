@@ -1,6 +1,7 @@
 # Changelog
 
 - [Changelog](#changelog)
+  - [8.12.3 (2027-01-02)](#8123-2027-01-02)
   - [8.12.2 (2026-12-22)](#8122-2026-12-22)
   - [8.12.1 (2026-12-18)](#8121-2026-12-18)
   - [8.12.0 (2026-12-14)](#8120-2026-12-14)
@@ -250,6 +251,10 @@
     - [Changed](#changed-67)
   - [2.0.0](#200)
     - [Changed](#changed-68)
+
+## 8.12.3 (2027-01-02)
+
+* Updated the default Document Engine image to `1.21.0-r20270102`, a rebuild of 1.21.0 on a fresh base image. The application is unchanged.
 
 ## 8.12.2 (2026-12-22)
 
